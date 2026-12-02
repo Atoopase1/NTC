@@ -124,13 +124,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (isBlocked) {
         statusHtml = `<span class="status-badge" style="background:rgba(239,68,68,0.15);color:#ef4444;padding:4px 8px;border-radius:99px;font-size:12px;font-weight:600;">Blocked</span>`;
       } else if (isSuperAdmin) {
-        statusHtml = `<span class="status-badge" style="background:rgba(0,59,247,0.15);color:var(--primary);padding:4px 8px;border-radius:99px;font-size:12px;font-weight:700;">Super Admin</span>`;
+        statusHtml = `<span class="status-badge" style="background:var(--primary-ghost);color:var(--primary);padding:4px 8px;border-radius:99px;font-size:12px;font-weight:700;">Super Admin</span>`;
       }
 
       const avatarInitial = admin.full_name ? admin.full_name.charAt(0).toUpperCase() : '?';
       const avatarHtml = admin.avatar_url
         ? `<img src="${admin.avatar_url}" alt="Avatar" style="width:36px;height:36px;border-radius:50%;object-fit:cover;display:block;">`
-        : `<div class="user-avatar" style="width:36px;height:36px;border-radius:50%;background:rgba(0,59,247,0.1);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;">${avatarInitial}</div>`;
+        : `<div class="user-avatar" style="width:36px;height:36px;border-radius:50%;background:var(--primary-ghost);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;">${avatarInitial}</div>`;
 
       return `
         <tr data-name="${(admin.full_name || '').toLowerCase()}" data-email="${(admin.email || '').toLowerCase()}">
@@ -216,7 +216,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
           if (foundUserRoleBadge) {
             foundUserRoleBadge.textContent = 'Role: ' + (searchedUser.role || 'student');
-            foundUserRoleBadge.style.background = searchedUser.role === 'admin' ? 'rgba(0,59,247,0.1)' : 'var(--surface-hover)';
+            foundUserRoleBadge.style.background = searchedUser.role === 'admin' ? 'var(--primary-ghost)' : 'var(--surface-hover)';
             foundUserRoleBadge.style.color = searchedUser.role === 'admin' ? 'var(--primary)' : 'var(--text)';
           }
         }

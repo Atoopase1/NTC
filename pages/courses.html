@@ -11,8 +11,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- CSS -->
-  <link rel="stylesheet" href="../css/style.css?v=6">
-  <link rel="stylesheet" href="../css/dashboard.css?v=5">
+  <link rel="stylesheet" href="../css/style.css?v=7">
+  <link rel="stylesheet" href="../css/dashboard.css?v=11">
   <link rel="stylesheet" href="../css/responsive.css">
   <link rel="stylesheet" href="../css/courses.css">
 
@@ -21,7 +21,7 @@
   <!-- PWA -->
   <link rel="manifest" href="../manifest.json">
   <link rel="icon" type="image/png" href="../icons/logo.PNG">
-  <meta name="theme-color" content="#003BF7">
+  <meta name="theme-color" content="#3B8526">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -98,6 +98,10 @@
             <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
             Attendance
           </a>
+          <a href="campus-tour.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
+            Campus Map
+          </a>
         </div>
 
         <div class="sidebar-section">
@@ -106,9 +110,27 @@
             <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
             Profile Settings
           </a>
-          <a href="https://technoidfix.online/contact" target="_blank" class="sidebar-link">
+          <a href="https://technoidfix.online/contact" target="_blank" rel="noopener" class="sidebar-link">
             <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
             Help &amp; Support
+          </a>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Campus &amp; Support</div>
+          <a href="https://geniusmarket.online" target="_blank" rel="noopener" class="sidebar-partner-link" title="Buy or order anything on campus">
+            <img src="../assets/gm.jpeg" alt="Genius Market" class="sidebar-partner-logo">
+            <div class="sidebar-partner-meta">
+              <strong>Genius Market</strong>
+              <span>Buy &amp; order on campus</span>
+            </div>
+          </a>
+          <a href="https://technoidfix.online" target="_blank" rel="noopener" class="sidebar-partner-link" title="Engineering support, project ideas & fabrication">
+            <img src="../assets/technoidfix.jpeg" alt="TechnoidFix" class="sidebar-partner-logo">
+            <div class="sidebar-partner-meta">
+              <strong>TechnoidFix</strong>
+              <span>Engineering &amp; fabrication</span>
+            </div>
           </a>
         </div>
       </div>
@@ -211,5 +233,6 @@
       });
     }
   </script>
+  <script src="../js/campus-map-tab.js?v=2"></script>
 </body>
 </html>

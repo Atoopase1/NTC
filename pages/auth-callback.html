@@ -25,8 +25,8 @@
     .spinner {
       width: 52px;
       height: 52px;
-      border: 3px solid rgba(17, 150, 232, 0.2);
-      border-top-color: #003BF7;
+      border: 3px solid rgba(86, 186, 248, 0.25);
+      border-top-color: #3B8526;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
       margin: 0 auto 24px;
@@ -48,7 +48,7 @@
   <!-- PWA -->
   <link rel="manifest" href="../manifest.json">
   <link rel="icon" type="image/png" href="../icons/logo.PNG">
-  <meta name="theme-color" content="#003BF7">
+  <meta name="theme-color" content="#3B8526">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -60,7 +60,7 @@
     <div class="spinner"></div>
     <h2>Signing you in...</h2>
     <p>Please wait while we verify your account.</p>
-    <div class="error-msg" id="errorMsg">Sign-in failed. <a href="login.html" style="color:#003BF7;">Try again</a></div>
+    <div class="error-msg" id="errorMsg">Sign-in failed. <a href="login.html" style="color:#56BAF8;">Try again</a></div>
   </div>
 
   <script src="../js/supabase.js"></script>
@@ -82,7 +82,7 @@
         
         if (error) {
           console.error('OAuth Error:', error, errorDesc);
-          document.getElementById('errorMsg').innerHTML = `Sign-in failed: <strong>${errorDesc ? errorDesc.replace(/\+/g, ' ') : error}</strong> <br><a href="login.html" style="color:#003BF7;">Try again</a>`;
+          document.getElementById('errorMsg').innerHTML = `Sign-in failed: <strong>${errorDesc ? errorDesc.replace(/\+/g, ' ') : error}</strong> <br><a href="login.html" style="color:#56BAF8;">Try again</a>`;
           document.getElementById('errorMsg').style.display = 'block';
           // Hide spinner
           document.querySelector('.spinner').style.display = 'none';

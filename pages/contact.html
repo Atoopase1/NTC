@@ -11,12 +11,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <!-- CSS -->
-  <link rel="stylesheet" href="../css/style.css?v=6">
+  <link rel="stylesheet" href="../css/style.css?v=7">
   <link rel="stylesheet" href="../css/responsive.css">
+  <link rel="stylesheet" href="../css/footer.css?v=3">
   <!-- PWA -->
   <link rel="manifest" href="../manifest.json">
   <link rel="icon" type="image/png" href="../icons/logo.PNG">
-  <meta name="theme-color" content="#003BF7">
+  <meta name="theme-color" content="#3B8526">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -42,6 +43,7 @@
       <div class="navbar-nav" id="navbarNav">
         <a href="../index.html#features" class="nav-link">Features</a>
         <a href="../index.html#subjects" class="nav-link">Subjects</a>
+        <a href="campus-tour.html" class="nav-link">Campus Map</a>
         <a href="contact.html" class="nav-link active">Contact</a>
       </div>
       
@@ -81,8 +83,8 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
             </div>
             <div>
-              <h4 style="font-size: var(--text-base); margin-bottom: 4px;">Call Us</h4>
-              <p style="color: var(--text-light);">+233 (0) 54 123 4567</p>
+              <h4 style="font-size: var(--text-base); margin-bottom: 4px;">Call or WhatsApp</h4>
+              <p style="color: var(--text-light);">+233 54 483 3571</p>
             </div>
           </div>
           
@@ -91,8 +93,8 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             </div>
             <div>
-              <h4 style="font-size: var(--text-base); margin-bottom: 4px;">Office Address</h4>
-              <p style="color: var(--text-light);">East Legon, Accra<br>Ghana</p>
+              <h4 style="font-size: var(--text-base); margin-bottom: 4px;">Campus Location</h4>
+              <p style="color: var(--text-light);">UENR Campus, Sunyani<br>Ghana</p>
             </div>
           </div>
           
@@ -143,7 +145,44 @@
     </div>
   </div>
 
+  <footer class="pt-footer" role="contentinfo">
+    <div class="ptf-glow" aria-hidden="true"></div>
+    <div class="ptf-partners" style="padding-top: 2rem;">
+      <a class="ptf-partner-card" href="https://geniusmarket.online" target="_blank" rel="noopener" aria-label="Visit Genius Market to buy and order on campus">
+        <img src="../assets/gm.jpeg" alt="Genius Market logo" width="44" height="44" loading="lazy">
+        <div class="ptf-partner-info">
+          <span class="ptf-partner-tag">Student Marketplace</span>
+          <strong>Genius Market</strong>
+          <span>Buy gadgets, books, food, printing &amp; order whatever you need on campus.</span>
+        </div>
+        <span class="ptf-partner-arrow" aria-hidden="true">&rarr;</span>
+      </a>
+      <a class="ptf-partner-card is-credit" href="https://technoidfix.online" target="_blank" rel="noopener" aria-label="Open TechnoidFix for engineering support, project ideas and fabrication">
+        <img src="../assets/technoidfix.jpeg" alt="TechnoidFix logo" width="44" height="44" loading="lazy">
+        <div class="ptf-partner-info">
+          <span class="ptf-partner-tag">Designed &amp; Engineered By</span>
+          <strong>TechnoidFix</strong>
+          <span>Tap for engineering support, final-year project ideas, IoT &amp; custom fabrication.</span>
+        </div>
+        <span class="ptf-partner-arrow" aria-hidden="true">&rarr;</span>
+      </a>
+    </div>
+    <div class="ptf-bottom">
+      <small>&copy; 2026 PrepTrack. All rights reserved.</small>
+      <div class="ptf-legal">
+        <span>UENR Campus, Sunyani</span>
+        <span aria-hidden="true">&bull;</span>
+        <span>Made in Ghana</span>
+      </div>
+      <a href="#" class="ptf-top" aria-label="Back to top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        <span>Top</span>
+      </a>
+    </div>
+  </footer>
+
   <script src="../js/app.js?v=6"></script>
+  <script src="../js/campus-map-tab.js?v=2"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

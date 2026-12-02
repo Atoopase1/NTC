@@ -93,7 +93,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       bottom: 24px;
       right: 24px;
       padding: 12px 20px;
-      background: ${type === 'error' ? '#ef4444' : type === 'success' ? '#10b981' : '#003bf7'};
+      background: ${type === 'error' ? '#5B100B' : type === 'success' ? '#3B8526' : '#3B8526'};
       color: white;
       border-radius: 10px;
       font-size: 14px;

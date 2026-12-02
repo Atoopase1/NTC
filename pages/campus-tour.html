@@ -1,0 +1,2964 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#3B8526">
+    <meta name="description"
+        content="Explore the University of Energy and Natural Resources (UENR) campus interactively. View buildings, facilities, and navigate between campus locations.">
+    <link rel="icon" type="image/png" href="../icons/logo.PNG">
+    <title>UENR Campus Map | PrepTrack</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&family=Exo+2:wght@400;700;900&display=swap"
+        rel="stylesheet">
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+    <script>if(/[?&]mini=1/.test(location.search))document.documentElement.classList.add('ct-mini');</script>
+    <style>
+        /* ─── Design tokens (match existing site) ─── */
+        :root[data-theme="dark"] {
+            --bg: #0D0D0F;
+            --bg2: #141418;
+            --bg3: #1C1C22;
+            --card: #18181E;
+            --card2: #202028;
+            --border: rgba(255, 255, 255, 0.08);
+            --text: #F0F0F5;
+            --text2: #9090A8;
+            --text3: #5A5A70;
+            --accent: #56BAF8;
+            --accent2: #3B8526;
+            --green: #3B8526;
+            --red: #5B100B;
+            --gold: #E3E867;
+            --glow: rgba(86, 186, 248, 0.16);
+            --map-tiles-filter: brightness(0.7) invert(1) hue-rotate(200deg) saturate(0.7) brightness(0.8);
+        }
+
+        :root[data-theme="light"] {
+            --bg: #F2F4F8;
+            --bg2: #FFFFFF;
+            --bg3: #E8EBF0;
+            --card: #FFFFFF;
+            --card2: #F5F7FA;
+            --border: rgba(0, 0, 0, 0.1);
+            --text: #0D0D1A;
+            --text2: #4A4A6A;
+            --text3: #9090A8;
+            --accent: #3B8526;
+            --accent2: #2B661A;
+            --green: #3B8526;
+            --red: #5B100B;
+            --gold: #E3E867;
+            --glow: rgba(59, 133, 38, 0.14);
+            --map-tiles-filter: none;
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'DM Sans', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            transition: background-color .3s, color .3s;
+            overflow-x: hidden;
+        }
+
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg2);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--accent);
+            border-radius: 3px;
+        }
+
+        /* ─── Topbar ─── */
+        .ct-topbar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 60px;
+            background: rgba(13, 13, 15, 0.95);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 1.5rem;
+            z-index: 1000;
+            gap: 1rem;
+        }
+
+        [data-theme="light"] .ct-topbar {
+            background: rgba(255, 255, 255, 0.95);
+        }
+
+        .ct-topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .ct-back-btn {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            color: var(--text2);
+            text-decoration: none;
+            font-size: 0.78rem;
+            font-weight: 500;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            padding: 0.35rem 0.7rem;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            transition: border-color 0.2s, color 0.2s;
+            background: none;
+            cursor: pointer;
+            font-family: 'DM Sans', sans-serif;
+        }
+
+        .ct-back-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .ct-logo {
+            font-family: 'Exo 2', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: var(--text);
+            letter-spacing: -0.02em;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-shrink: 0;
+        }
+
+        .ct-logo span {
+            color: var(--accent);
+        }
+
+        .ct-logo-campus {
+            /* hide the word "Campus" on small screens */
+        }
+
+        @media (max-width: 480px) {
+            .ct-logo-campus {
+                display: none;
+            }
+        }
+
+        .ct-topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .ct-theme-btn {
+            background: none;
+            border: 1px solid var(--border);
+            color: var(--text2);
+            border-radius: 6px;
+            padding: 0.35rem 0.5rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            transition: border-color 0.2s, color 0.2s;
+        }
+
+        .ct-theme-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .ct-theme-btn svg {
+            width: 16px;
+            height: 16px;
+            display: block;
+        }
+
+        .ct-admin-badge {
+            background: var(--green);
+            color: #000;
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 0.25rem 0.55rem;
+            border-radius: 4px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            display: none;
+        }
+
+        /* ─── Layout ─── */
+        .ct-layout {
+            display: flex;
+            height: calc(100vh - 60px);
+            margin-top: 60px;
+            overflow: hidden;
+        }
+
+        /* ─── Sidebar ─── */
+        .ct-sidebar {
+            width: 340px;
+            flex-shrink: 0;
+            background: var(--card);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: transform 0.3s ease;
+            z-index: 100;
+        }
+
+        .ct-sidebar-header {
+            padding: 1.2rem 1.2rem 0.8rem;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .ct-sidebar-title {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .ct-sidebar-title svg {
+            color: var(--accent);
+        }
+
+        /* Search */
+        .ct-search-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .ct-search-wrap svg {
+            position: absolute;
+            left: 0.7rem;
+            color: var(--text3);
+            pointer-events: none;
+            width: 14px;
+            height: 14px;
+        }
+
+        .ct-search-input {
+            width: 100%;
+            background: var(--bg3);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 0.45rem 0.9rem 0.45rem 2.1rem;
+            color: var(--text);
+            font-size: 0.8rem;
+            font-family: 'DM Sans', sans-serif;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .ct-search-input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(0, 194, 255, 0.12);
+        }
+
+        .ct-search-input::placeholder {
+            color: var(--text3);
+        }
+
+        /* Filter pills */
+        .ct-filter-bar {
+            display: flex;
+            gap: 0.4rem;
+            padding: 0.7rem 1.2rem;
+            border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+            flex-shrink: 0;
+        }
+
+        .ct-filter-pill {
+            background: var(--bg3);
+            border: 1px solid var(--border);
+            color: var(--text2);
+            border-radius: 20px;
+            padding: 0.25rem 0.65rem;
+            font-size: 0.72rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'DM Sans', sans-serif;
+        }
+
+        .ct-filter-pill:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .ct-filter-pill.active {
+            background: var(--accent);
+            color: #000;
+            border-color: var(--accent);
+            font-weight: 700;
+        }
+
+        /* Building list */
+        .ct-bld-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.5rem 0;
+        }
+
+        .ct-bld-list::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .ct-bld-list::-webkit-scrollbar-thumb {
+            background: var(--border);
+        }
+
+        .ct-bld-item {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.75rem 1.2rem;
+            cursor: pointer;
+            transition: background 0.15s;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .ct-bld-item:hover {
+            background: var(--bg3);
+        }
+
+        .ct-bld-item.active {
+            background: rgba(0, 194, 255, 0.08);
+            border-left: 3px solid var(--accent);
+            padding-left: calc(1.2rem - 3px);
+        }
+
+        [data-theme="light"] .ct-bld-item.active {
+            background: rgba(0, 136, 204, 0.08);
+        }
+
+        .ct-bld-thumb {
+            width: 44px;
+            height: 44px;
+            border-radius: 8px;
+            object-fit: cover;
+            flex-shrink: 0;
+            background: var(--bg3);
+        }
+
+        .ct-bld-thumb-ph {
+            width: 44px;
+            height: 44px;
+            border-radius: 8px;
+            background: var(--bg3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            color: var(--text3);
+        }
+
+        .ct-bld-thumb-ph svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        .ct-bld-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .ct-bld-name {
+            font-size: 0.83rem;
+            font-weight: 600;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .ct-bld-cat {
+            font-size: 0.7rem;
+            color: var(--accent);
+            font-weight: 500;
+            margin-top: 2px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .ct-bld-arrow {
+            color: var(--text3);
+            flex-shrink: 0;
+        }
+
+        .ct-bld-arrow svg {
+            width: 14px;
+            height: 14px;
+        }
+
+        .ct-empty-state {
+            padding: 2rem;
+            text-align: center;
+            color: var(--text3);
+            font-size: 0.85rem;
+        }
+
+        .ui-ico { width: 1em; height: 1em; vertical-align: -0.15em; flex-shrink: 0; }
+        .ct-empty-icon {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        /* Admin btn in sidebar footer */
+        .ct-sidebar-footer {
+            padding: 0.8rem 1.2rem;
+            border-top: 1px solid var(--border);
+            flex-shrink: 0;
+            display: none;
+        }
+
+        .ct-admin-trigger {
+            display: none;
+            align-items: center;
+            gap: 0.5rem;
+            background: none;
+            border: 1px dashed var(--border);
+            color: var(--text3);
+            border-radius: 8px;
+            padding: 0.55rem 0.9rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            justify-content: center;
+            transition: all 0.2s;
+            font-family: 'DM Sans', sans-serif;
+        }
+
+        .ct-admin-trigger:hover {
+            border-color: var(--gold);
+            color: var(--gold);
+        }
+
+        .ct-admin-trigger svg {
+            width: 14px;
+            height: 14px;
+        }
+
+        .ct-admin-trigger.admin-mode {
+            border-color: var(--gold);
+            color: var(--gold);
+            background: rgba(255, 184, 0, 0.07);
+        }
+
+        /* Legend */
+        .ct-legend {
+            padding: 0.6rem 1.2rem;
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem 0.8rem;
+            flex-shrink: 0;
+        }
+
+        .ct-legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            font-size: 0.68rem;
+            color: var(--text2);
+        }
+
+        .ct-legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+
+        /* Category colour = legend colour everywhere (set via --cat) */
+        .ct-filter-pill[data-cat]:not([data-cat="all"]) { border-color: var(--cat); }
+        .ct-filter-pill[data-cat]:not([data-cat="all"]):hover { color: var(--cat); border-color: var(--cat); }
+        .ct-filter-pill[data-cat]:not([data-cat="all"]).active { background: var(--cat); border-color: var(--cat); color: #fff; }
+        .ct-bld-cat, .ct-info-cat, .ct-popup-cat, .ct-admin-item-cat { color: var(--cat, var(--accent)) !important; }
+        .ct-bld-thumb-ph { background: color-mix(in srgb, var(--cat, #888) 16%, transparent) !important; }
+        .ct-legend-dot, .ct-map-legend-dot { background: var(--cat); }
+
+        /* ─── Map area ─── */
+        .ct-map-wrap {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            height: 100%;
+            min-height: 0;
+            min-width: 0;
+        }
+
+        #ct-map {
+            width: 100%;
+            height: 100%;
+            min-height: 100%;
+            display: block;
+        }
+
+        /* Dark-mode tile overlay */
+        .ct-map-dark-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 200;
+        }
+
+        [data-theme="dark"] .leaflet-layer img,
+        [data-theme="dark"] .leaflet-tile {
+            filter: brightness(0.68) invert(1) hue-rotate(200deg) saturate(0.7) brightness(0.95);
+        }
+
+        /* Map controls */
+        .ct-map-controls {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            z-index: 400;
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        .ct-map-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--card);
+            color: var(--text2);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            transition: all 0.15s;
+            font-family: 'DM Sans', sans-serif;
+            font-weight: 700;
+        }
+
+        .ct-map-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .ct-map-btn svg {
+            width: 16px;
+            height: 16px;
+        }
+
+        /* Sidebar toggle on mobile */
+        .ct-sidebar-toggle {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            z-index: 480; /* above the Leaflet map pane (400) so the menu button is visible, below the open sidebar (500) */
+            display: none;
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #000;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+        }
+        [data-theme="light"] .ct-sidebar-toggle { color: #fff; }
+        .ct-sidebar-toggle:hover { color: #000; }
+
+        /* ─── Info Panel ─── */
+        .ct-info-panel {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 450;
+            background: var(--card);
+            border-top: 1px solid var(--border);
+            border-radius: 16px 16px 0 0;
+            transform: translateY(100%);
+            transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+            max-height: 55vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .ct-info-panel.open {
+            transform: translateY(0);
+        }
+
+        .ct-info-handle {
+            width: 40px;
+            height: 4px;
+            background: var(--border);
+            border-radius: 2px;
+            margin: 10px auto 0;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+
+        .ct-info-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 1rem;
+            padding: 1rem 1.2rem 0.75rem;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .ct-info-thumb-wrap {
+            flex-shrink: 0;
+            position: relative;
+        }
+
+        .ct-info-thumb {
+            width: 72px;
+            height: 60px;
+            border-radius: 10px;
+            object-fit: cover;
+            background: var(--bg3);
+            display: block;
+        }
+
+        .ct-info-thumb-ph {
+            width: 72px;
+            height: 60px;
+            border-radius: 10px;
+            background: var(--bg3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text3);
+        }
+
+        .ct-info-thumb-ph svg {
+            width: 28px;
+            height: 28px;
+        }
+
+        .ct-info-meta {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .ct-info-cat {
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--accent);
+            margin-bottom: 3px;
+        }
+
+        .ct-info-name {
+            font-family: 'Syne', sans-serif;
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text);
+            line-height: 1.2;
+            margin-bottom: 4px;
+        }
+
+        .ct-info-coords {
+            font-size: 0.68rem;
+            color: var(--text3);
+            font-family: monospace;
+        }
+
+        .ct-info-close {
+            background: none;
+            border: 1px solid var(--border);
+            color: var(--text2);
+            border-radius: 6px;
+            width: 30px;
+            height: 30px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: border-color 0.15s, color 0.15s;
+        }
+
+        .ct-info-close:hover {
+            border-color: var(--red);
+            color: var(--red);
+        }
+
+        .ct-info-close svg {
+            width: 14px;
+            height: 14px;
+        }
+
+        .ct-info-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.75rem 1.2rem 1.2rem;
+        }
+
+        .ct-info-desc {
+            font-size: 0.82rem;
+            color: var(--text2);
+            line-height: 1.6;
+            margin-bottom: 0.75rem;
+        }
+
+        .ct-info-gallery {
+            display: flex;
+            gap: 0.5rem;
+            overflow-x: auto;
+            margin-bottom: 0.9rem;
+            padding-bottom: 4px;
+        }
+
+        .ct-info-gallery::-webkit-scrollbar {
+            height: 3px;
+        }
+
+        .ct-gallery-img {
+            width: 90px;
+            height: 68px;
+            border-radius: 8px;
+            object-fit: cover;
+            flex-shrink: 0;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: border-color 0.15s;
+        }
+
+        .ct-gallery-img:hover,
+        .ct-gallery-img.active {
+            border-color: var(--accent);
+        }
+
+        .ct-info-nav-btn {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            background: var(--accent);
+            color: #000;
+            border: none;
+            border-radius: 8px;
+            padding: 0.6rem 1rem;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.15s;
+            font-family: 'DM Sans', sans-serif;
+        }
+
+        .ct-info-nav-btn:hover {
+            background: var(--accent2);
+            transform: translateY(-1px);
+        }
+
+        .ct-info-nav-btn svg {
+            width: 14px;
+            height: 14px;
+        }
+
+        /* ─── Loading overlay ─── */
+        .ct-loading {
+            position: absolute;
+            inset: 0;
+            background: var(--bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            gap: 1rem;
+            transition: opacity 0.4s;
+        }
+
+        .ct-loading.done {
+            opacity: 0;
+            pointer-events: none;
+            display: none !important;
+        }
+
+        .ct-spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .ct-loading-text {
+            color: var(--text2);
+            font-size: 0.85rem;
+        }
+
+        /* ─── Admin Panel Modal ─── */
+        .ct-modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .ct-modal-overlay.open {
+            display: flex;
+        }
+
+        .ct-modal {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            width: 100%;
+            max-width: 520px;
+            max-height: 90vh;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        .ct-modal h3 {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 0.3rem;
+        }
+
+        .ct-modal p {
+            color: var(--text2);
+            font-size: 0.83rem;
+            margin-bottom: 1.2rem;
+        }
+
+        .ct-modal-close {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: none;
+            border: 1px solid var(--border);
+            color: var(--text2);
+            border-radius: 6px;
+            width: 28px;
+            height: 28px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s;
+        }
+
+        .ct-modal-close:hover {
+            border-color: var(--red);
+            color: var(--red);
+        }
+
+        .ct-modal-close svg {
+            width: 12px;
+            height: 12px;
+        }
+
+        /* Form elements */
+        .ct-form-group {
+            margin-bottom: 0.9rem;
+        }
+
+        .ct-form-group label {
+            display: block;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text2);
+            margin-bottom: 0.3rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .ct-form-group input,
+        .ct-form-group select,
+        .ct-form-group textarea {
+            width: 100%;
+            background: var(--bg3);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.6rem 0.8rem;
+            color: var(--text);
+            font-size: 0.83rem;
+            font-family: 'DM Sans', sans-serif;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .ct-form-group input:focus,
+        .ct-form-group select:focus,
+        .ct-form-group textarea:focus {
+            border-color: var(--accent);
+        }
+
+        .ct-form-group textarea {
+            resize: vertical;
+            min-height: 70px;
+        }
+
+        .ct-form-group select option {
+            background: var(--card);
+        }
+
+        .ct-form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+        }
+
+        .ct-img-preview-wrap {
+            margin-top: 0.5rem;
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .ct-img-preview {
+            width: 72px;
+            height: 60px;
+            border-radius: 8px;
+            object-fit: cover;
+            display: none;
+            border: 1px solid var(--border);
+        }
+
+        .ct-form-actions {
+            display: flex;
+            gap: 0.6rem;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .ct-btn-submit {
+            flex: 1;
+            background: var(--accent);
+            color: #000;
+            border: none;
+            border-radius: 8px;
+            padding: 0.65rem 1rem;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.15s;
+            font-family: 'DM Sans', sans-serif;
+        }
+
+        .ct-btn-submit:hover {
+            background: var(--accent2);
+            transform: translateY(-1px);
+        }
+
+        .ct-btn-cancel {
+            background: none;
+            border: 1px solid var(--border);
+            color: var(--text2);
+            border-radius: 8px;
+            padding: 0.65rem 1rem;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: border-color 0.15s, color 0.15s;
+            font-family: 'DM Sans', sans-serif;
+        }
+
+        .ct-btn-cancel:hover {
+            border-color: var(--red);
+            color: var(--red);
+        }
+
+        .ct-btn-danger {
+            background: none;
+            border: 1px solid var(--red);
+            color: var(--red);
+            border-radius: 8px;
+            padding: 0.5rem 0.9rem;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s;
+            font-family: 'DM Sans', sans-serif;
+        }
+
+        .ct-btn-danger:hover {
+            background: rgba(255, 69, 69, 0.1);
+        }
+
+        .ct-success-msg {
+            background: rgba(0, 230, 118, 0.12);
+            color: var(--green);
+            border: 1px solid rgba(0, 230, 118, 0.25);
+            border-radius: 6px;
+            padding: 0.5rem 0.8rem;
+            font-size: 0.78rem;
+            margin-top: 0.5rem;
+            display: none;
+        }
+
+        .ct-error-msg {
+            background: rgba(255, 69, 69, 0.1);
+            color: var(--red);
+            border: 1px solid rgba(255, 69, 69, 0.25);
+            border-radius: 6px;
+            padding: 0.5rem 0.8rem;
+            font-size: 0.78rem;
+            margin-top: 0.5rem;
+            display: none;
+        }
+
+        /* Admin location list */
+        .ct-admin-list {
+            margin-top: 1rem;
+        }
+
+        .ct-admin-list-item {
+            display: flex;
+            align-items: center;
+            gap: 0.7rem;
+            padding: 0.6rem 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .ct-admin-item-name {
+            flex: 1;
+            font-size: 0.83rem;
+            font-weight: 600;
+        }
+
+        .ct-admin-item-cat {
+            font-size: 0.7rem;
+            color: var(--text3);
+        }
+
+        /* Map click indicator */
+        .ct-pick-hint {
+            position: absolute;
+            top: 0.8rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--gold);
+            color: #000;
+            border-radius: 20px;
+            padding: 0.4rem 1rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            z-index: 450;
+            display: none;
+            white-space: nowrap;
+            box-shadow: 0 4px 20px rgba(255, 184, 0, 0.3);
+        }
+
+        .ct-pick-hint.show {
+            display: block;
+        }
+
+        /* Map legend */
+        .ct-map-legend {
+            position: absolute;
+            bottom: 1rem;
+            left: 1rem;
+            z-index: 400;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0.6rem 0.8rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .ct-map-legend-title {
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: var(--text2);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-bottom: 0.15rem;
+        }
+
+        .ct-map-legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.68rem;
+            color: var(--text2);
+        }
+
+        .ct-map-legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        /* Toast */
+        .ct-toast-container {
+            position: fixed;
+            bottom: 1.5rem;
+            right: 1.5rem;
+            z-index: 9000;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .ct-toast {
+            background: var(--card2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0.7rem 1rem;
+            font-size: 0.82rem;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            min-width: 200px;
+            max-width: 320px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+            animation: slideUp 0.25s ease;
+        }
+
+        .ct-toast.fade-out {
+            animation: slideDown 0.3s ease forwards;
+        }
+
+        .ct-toast-success {
+            border-left: 3px solid var(--green);
+        }
+
+        .ct-toast-error {
+            border-left: 3px solid var(--red);
+        }
+
+        .ct-toast-info {
+            border-left: 3px solid var(--accent);
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 1;
+                transform: translateY(0);
+            }
+
+            to {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+        }
+
+        /* Map custom popup */
+        .leaflet-popup-content-wrapper {
+            background: var(--card) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: 10px !important;
+            color: var(--text) !important;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3) !important;
+            font-family: 'DM Sans', sans-serif !important;
+        }
+
+        .leaflet-popup-tip {
+            background: var(--card) !important;
+        }
+
+        .leaflet-popup-content {
+            margin: 10px 12px !important;
+        }
+
+        .ct-popup {
+            min-width: 160px;
+        }
+
+        .ct-popup-name {
+            font-weight: 700;
+            font-size: 0.88rem;
+            margin-bottom: 3px;
+        }
+
+        .ct-popup-cat {
+            font-size: 0.7rem;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin-bottom: 6px;
+        }
+
+        .ct-popup-btn {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            border-radius: 5px;
+            padding: 0.3rem 0.6rem;
+            font-size: 0.72rem;
+            font-weight: 700;
+            cursor: pointer;
+            font-family: 'DM Sans', sans-serif;
+            transition: background 0.15s;
+        }
+
+        .ct-popup-btn:hover {
+            background: var(--accent2);
+        }
+
+        /* Genius Market branded pins + popup meta (additive) */
+        .ct-gpin-wrap { background: none !important; border: 0 !important; overflow: visible !important; }
+        .ct-gpin { position: relative; width: 34px; height: 45px; }
+        .ct-gpin-svg { display: block; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .4)); }
+        .ct-gpin-label {
+            position: absolute; top: 4px; white-space: nowrap;
+            background: #fff; color: #0b1e3a; border: 1px solid rgba(30, 111, 217, .45);
+            border-radius: 10px; padding: 2px 8px; font: 700 11px/1.25 'DM Sans', sans-serif; text-align: center;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .25); pointer-events: none;
+        }
+        .ct-gpin-label small { display: block; font-size: 8.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #1e6fd9; }
+        .ct-gpin-right .ct-gpin-label { left: 38px; }
+        .ct-gpin-left .ct-gpin-label { right: 38px; }
+        .ct-popup-meta { display: grid; gap: 3px; margin: 2px 0 8px; font-size: 0.74rem; }
+        .ct-popup-meta div { display: flex; justify-content: space-between; gap: 10px; }
+        .ct-popup-meta span { color: var(--text3); }
+        .ct-popup-meta b { font-weight: 600; text-align: right; }
+        @media (max-width: 480px) { .ct-gpin-label { font-size: 10px; padding: 1px 6px; } }
+
+        /* Menu-style popup (Printing Press) */
+        .ct-popup-has-menu { min-width: 230px; }
+        .ct-pm { border: 1px solid var(--border, rgba(128, 128, 128, .25)); border-radius: 10px; overflow: hidden; margin: 2px 0 10px; }
+        .ct-pm-title {
+            background: var(--accent); color: #fff; padding: 5px 10px;
+            font-size: .64rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+        }
+        .ct-pm-scroll { max-height: 150px; overflow-y: auto; padding: 4px 10px 6px; -webkit-overflow-scrolling: touch; }
+        .ct-pm-gt {
+            margin: 8px 0 2px; font-size: .6rem; font-weight: 700; letter-spacing: .08em;
+            text-transform: uppercase; color: var(--accent);
+        }
+        .ct-pm-group:first-child .ct-pm-gt { margin-top: 4px; }
+        .ct-pm-row {
+            display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+            padding: 3px 0; font-size: .74rem; border-bottom: 1px dashed var(--border, rgba(128, 128, 128, .25));
+        }
+        .ct-pm-group .ct-pm-row:last-child { border-bottom: 0; }
+        .ct-pm-row span { min-width: 0; }
+        .ct-pm-row b { font-weight: 700; white-space: nowrap; color: var(--accent); }
+        .ct-popup-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .ct-popup-call {
+            display: inline-flex; align-items: center; gap: 5px; text-decoration: none;
+            font-size: .74rem; font-weight: 700; white-space: nowrap; font-family: 'DM Sans', sans-serif;
+            color: var(--accent); border: 1px solid var(--accent); border-radius: 5px; padding: .28rem .6rem;
+        }
+        .ct-popup-call:hover { background: var(--accent); color: #fff; }
+
+        /* Genius Market popups: WE DO + ORDER FOOD */
+        .ct-we { border: 1px solid var(--border, rgba(128, 128, 128, .25)); border-radius: 10px; overflow: hidden; margin: 2px 0 8px; }
+        .ct-we-title {
+            background: var(--accent); color: #fff; padding: 4px 10px;
+            font-size: .62rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+        }
+        .ct-we-row { padding: 4px 10px; font-size: .74rem; line-height: 1.35; border-bottom: 1px dashed var(--border, rgba(128, 128, 128, .25)); }
+        .ct-we-row:last-child { border-bottom: 0; }
+        .ct-we-row b { color: var(--accent); font-weight: 700; }
+        .ct-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; }
+        .ct-chip {
+            font-size: .7rem; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+            color: var(--accent); border: 1px solid var(--accent); background: transparent; white-space: nowrap;
+        }
+        .ct-popup-has-menu .ct-pm-scroll { max-height: 110px; }
+        .ct-pm-row { justify-content: flex-start; align-items: center; gap: 7px; }
+        .ct-pm-row::before { content: ''; flex: 0 0 auto; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .ct-sidebar {
+                position: absolute;
+                top: 0;
+                left: 0;
+                height: 100%;
+                transform: translateX(-100%);
+                z-index: 500;
+                box-shadow: 4px 0 30px rgba(0, 0, 0, 0.3);
+            }
+
+            .ct-sidebar.mobile-open {
+                transform: translateX(0);
+            }
+
+            .ct-sidebar-toggle {
+                display: flex;
+            }
+
+            .ct-map-controls {
+                top: 3.8rem;
+            }
+
+            .ct-map-legend {
+                display: none;
+            }
+
+            .ct-info-panel {
+                left: 0;
+                right: 0;
+            }
+        }
+
+        /* Admin "Add location" round + button (additive) */
+        .ct-add-fab { display: none; width: 46px; height: 46px; margin-top: .5rem; border-radius: 50%; border: 3px solid #fff; background: var(--accent); color: #000; cursor: pointer; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.4); -webkit-tap-highlight-color: transparent; padding: 0; }
+        .ct-add-fab.show { display: flex; }
+        .ct-add-fab svg { width: 22px; height: 22px; }
+        .ct-add-fab:active { transform: scale(.94); }
+        [data-theme="light"] .ct-add-fab { color: #fff; }
+        html.ct-mini .ct-add-fab { display: none !important; }
+        /* Leaflet override */
+        .leaflet-control-zoom {
+            display: none;
+        }
+
+        .leaflet-control-attribution {
+            font-size: 0.6rem;
+        }
+
+        [data-theme="dark"] .leaflet-control-attribution {
+            background: rgba(20, 20, 24, 0.8) !important;
+            color: var(--text3) !important;
+        }
+
+        [data-theme="dark"] .leaflet-control-attribution a {
+            color: var(--accent) !important;
+        }
+
+        /* Pulse animation for user location */
+        @keyframes pulse-ring {
+            0% {
+                transform: scale(0.7);
+                opacity: 1;
+            }
+
+            100% {
+                transform: scale(2.5);
+                opacity: 0;
+            }
+        }
+
+        .ct-user-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--accent);
+            border: 2px solid #fff;
+            position: relative;
+        }
+
+        .ct-user-dot::after {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 50%;
+            background: rgba(0, 194, 255, 0.4);
+            animation: pulse-ring 1.5s ease-out infinite;
+        }
+
+        /* No-location notice */
+        .ct-map-notice {
+            position: absolute;
+            top: 3.5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.5rem 0.9rem;
+            font-size: 0.75rem;
+            color: var(--text2);
+            z-index: 400;
+            white-space: nowrap;
+            display: none;
+        }
+    
+        /* ─── Compact embed mode (?mini=1) used by the slide-out map on the main site ─── */
+        html.ct-mini .ct-topbar,
+        html.ct-mini .ct-sidebar,
+        html.ct-mini .ct-sidebar-toggle,
+        html.ct-mini .ct-map-legend { display: none !important; }
+        html.ct-mini .ct-layout { margin-top: 0; height: 100vh; }
+        html.ct-mini .ct-map-controls { top: .6rem; right: .6rem; }
+    </style>
+<style id="no-zoom-fix">
+/* -- No zoom / no horizontal overflow on phones -- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; max-width: 100%; overflow-x: hidden; }
+body { max-width: 100%; overflow-x: hidden; }
+img, video, svg, canvas, iframe { max-width: 100%; }
+input, select, textarea { font-size: 16px !important; max-width: 100%; box-sizing: border-box; }
+</style>
+</head>
+
+<body>
+    <!-- Loading overlay -->
+    <div class="ct-loading" id="ctLoading">
+        <div class="ct-spinner"></div>
+        <div class="ct-loading-text">Loading Campus Map…</div>
+    </div>
+
+    <!-- Topbar -->
+    <header class="ct-topbar">
+        <div class="ct-topbar-left">
+            <a href="../index.html" class="ct-back-btn" aria-label="Back to PrepTrack" onclick="if(document.referrer && document.referrer.indexOf(location.host)!==-1){event.preventDefault();history.back();}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14">
+                    <path d="M19 12H5M12 5l-7 7 7 7" />
+                </svg>
+                Back
+            </a>
+            <div class="ct-logo">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                    <circle cx="12" cy="10" r="3" />
+                </svg>
+                UENR <span><span class="ct-logo-campus">Campus </span>Map</span>
+            </div>
+        </div>
+        <div class="ct-topbar-right">
+            <span class="ct-admin-badge" id="ctAdminBadge">ADMIN</span>
+            <button class="ct-theme-btn" onclick="ctToggleTheme()" title="Toggle theme" aria-label="Toggle theme">
+                <svg id="ctThemeIcon" viewBox="0 0 24 24" fill="currentColor">
+                    <path
+                        d="M12 7a5 5 0 100 10 5 5 0 000-10zm0-3a1 1 0 011-1V1a1 1 0 01-2 0v2a1 1 0 011 1zm0 16a1 1 0 01-1 1v2a1 1 0 012 0v-2a1 1 0 01-1-1zm9-9a1 1 0 011 1h2a1 1 0 010 2h-2a1 1 0 01-1-1zm-18 0a1 1 0 01-1-1H1a1 1 0 010-2h2a1 1 0 011 1zm14.95-5.64a1 1 0 011.41 0l1.42 1.42a1 1 0 01-1.42 1.41l-1.41-1.41a1 1 0 010-1.42zM4.22 17.66a1 1 0 010 1.42l-1.42 1.41a1 1 0 01-1.41-1.41l1.41-1.42a1 1 0 011.42 0zm13.56 1.42a1 1 0 010-1.42l1.41-1.42a1 1 0 011.42 1.42l-1.42 1.41a1 1 0 01-1.41 0zM4.22 6.34a1 1 0 01-1.42 0L1.39 4.93a1 1 0 011.41-1.42L4.22 4.93a1 1 0 010 1.41z" />
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main layout -->
+    <div class="ct-layout">
+        <!-- Sidebar -->
+        <aside class="ct-sidebar" id="ctSidebar">
+            <div class="ct-sidebar-header">
+                <div class="ct-sidebar-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                        <polyline points="9 22 9 12 15 12 15 22" />
+                    </svg>
+                    Campus Directory
+                </div>
+                <div class="ct-search-wrap">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="m21 21-4.3-4.3" />
+                    </svg>
+                    <input type="text" id="ctSearchInput" class="ct-search-input" placeholder="Search buildings…"
+                        autocomplete="off" oninput="ctSearch(this.value)">
+                </div>
+            </div>
+
+            <div class="ct-filter-bar" id="ctFilterBar"></div>
+
+            <div class="ct-bld-list" id="ctBldList">
+                <!-- Populated by JS -->
+            </div>
+
+            <div class="ct-legend" id="ctSideLegend"></div>
+
+            <div class="ct-sidebar-footer" id="ctSidebarFooter" style="display: none;">
+                <button class="ct-admin-trigger" id="ctAdminTrigger" onclick="ctOpenAdminPanel()" style="display: none;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    </svg>
+                    <span id="ctAdminTriggerLabel">Admin — Manage Locations</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Map -->
+        <div class="ct-map-wrap" id="ctMapWrap">
+            <!-- Mobile sidebar toggle -->
+            <button class="ct-map-btn ct-sidebar-toggle" onclick="ctToggleSidebar()" title="Toggle directory"
+                aria-label="Toggle directory">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                    <line x1="3" y1="6" x2="21" y2="6" />
+                    <line x1="3" y1="12" x2="21" y2="12" />
+                    <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+            </button>
+
+            <!-- Pick-location hint -->
+            <div class="ct-pick-hint" id="ctPickHint"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg> Click anywhere on the map to set location</div>
+
+            <!-- Map notice -->
+            <div class="ct-map-notice" id="ctMapNotice"></div>
+
+            <div id="ct-map"></div>
+
+            <!-- Map controls -->
+            <div class="ct-map-controls">
+                <button class="ct-map-btn" onclick="ctResetView()" title="Reset to campus view"
+                    aria-label="Reset map view">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                    </svg>
+                </button>
+                <button class="ct-map-btn" onclick="ctLocateUser()" title="My location" aria-label="My location">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10" />
+                        <circle cx="12" cy="12" r="3" />
+                        <line x1="12" y1="2" x2="12" y2="5" />
+                        <line x1="12" y1="19" x2="12" y2="22" />
+                        <line x1="2" y1="12" x2="5" y2="12" />
+                        <line x1="19" y1="12" x2="22" y2="12" />
+                    </svg>
+                </button>
+                <button class="ct-map-btn" onclick="ctZoom(1)" title="Zoom in" aria-label="Zoom in">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                </button>
+                <button class="ct-map-btn" onclick="ctZoom(-1)" title="Zoom out" aria-label="Zoom out">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                </button>
+                <button class="ct-add-fab" id="ctAddFab" onclick="ctAddLocationFab()" title="Add new location" aria-label="Add new location">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+                </button>
+            </div>
+
+            <!-- Map Legend -->
+            <div class="ct-map-legend"><div class="ct-map-legend-title">Legend</div><div id="ctMapLegendItems"></div></div>
+
+            <!-- Info panel -->
+            <div class="ct-info-panel" id="ctInfoPanel">
+                <div class="ct-info-handle" onclick="ctCloseInfo()"></div>
+                <div class="ct-info-header" id="ctInfoHeader">
+                    <!-- dynamic -->
+                </div>
+                <div class="ct-info-body" id="ctInfoBody">
+                    <!-- dynamic -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Panel Modal -->
+    <div class="ct-modal-overlay" id="ctAdminModal">
+        <div class="ct-modal">
+            <button class="ct-modal-close" onclick="ctCloseAdminModal()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+            </button>
+            <h3 id="ctAdminModalTitle">Manage Campus Locations</h3>
+            <p id="ctAdminModalDesc">Add or manage buildings and campus locations.</p>
+
+            <!-- Non-admin notice (only shown when user is not an admin) -->
+            <div id="ctAdminLoginSection" style="display:none;">
+                <div class="ct-error-msg" id="ctAdminLoginError" style="display:block;">
+                    Admin access is only available to authenticated administrators. Please log in with an admin account
+                    on the main site.
+                </div>
+                <div class="ct-form-actions"
+                    style="margin-top:1.2rem;display:flex;gap:0.75rem;justify-content:flex-end;">
+                    <a href="login.html" class="ct-btn-primary"
+                        style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:0.6rem 1.2rem;font-size:0.85rem;border-radius:8px;font-weight:600;background:var(--accent);color:#000;">Log
+                        in on Main Site</a>
+                    <button class="ct-btn-cancel" onclick="ctCloseAdminModal()">Close</button>
+                </div>
+            </div>
+
+            <!-- Admin panel (shown after auth) -->
+            <div id="ctAdminPanel" style="display:none;">
+                <!-- Add/Edit form -->
+                <div id="ctLocationForm">
+                    <div class="ct-form-group">
+                        <label>Building / Location Name</label>
+                        <input type="text" id="ctLocName" placeholder="e.g. School of Sciences Block">
+                    </div>
+                    <div class="ct-form-group">
+                        <label>Category</label>
+                        <select id="ctLocCat">
+                            <option value="academic">Academic</option>
+                            <option value="administration">Administration</option>
+                            <option value="library">Library / ICT</option>
+                            <option value="laboratory">Laboratory</option>
+                            <option value="accommodation">Accommodation / Hostel</option>
+                            <option value="facility">Facility / Other</option>
+                            <option value="genius">Genius Market</option>
+                        </select>
+                    </div>
+                    <div class="ct-form-group">
+                        <label>Description</label>
+                        <textarea id="ctLocDesc"
+                            placeholder="Brief description of this building or facility…"></textarea>
+                    </div>
+                    <div class="ct-form-row">
+                        <div class="ct-form-group">
+                            <label>Latitude</label>
+                            <input type="number" id="ctLocLat" step="0.000001" placeholder="e.g. 7.34949">
+                        </div>
+                        <div class="ct-form-group">
+                            <label>Longitude</label>
+                            <input type="number" id="ctLocLng" step="0.000001" placeholder="e.g. -2.34350">
+                        </div>
+                    </div>
+                    <div class="ct-form-group">
+                        <label>Pick Location on Map</label>
+                        <button class="ct-btn-cancel" style="width:100%;margin-top:0.3rem;"
+                            onclick="ctStartPickLocation()">
+                            <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg> Click to pick on map
+                        </button>
+                    </div>
+                    <div class="ct-form-group">
+                        <label>Building Photo (URL or upload)</label>
+                        <input type="text" id="ctLocPhoto" placeholder="Paste an image URL…">
+                        <div style="margin-top:0.4rem;">
+                            <input type="file" id="ctLocPhotoFile" accept="image/*" onchange="ctPreviewPhoto(this)">
+                        </div>
+                        <div class="ct-img-preview-wrap">
+                            <img id="ctPhotoPreview" class="ct-img-preview" alt="Preview">
+                        </div>
+                    </div>
+                    <div class="ct-form-group">
+                        <label>Additional Photos (URLs, one per line)</label>
+                        <textarea id="ctLocPhotos" rows="3"
+                            placeholder="https://example.com/photo1.jpg&#10;https://example.com/photo2.jpg"></textarea>
+                    </div>
+                    <div class="ct-form-group">
+                        <label>Contact / Additional Info (optional)</label>
+                        <input type="text" id="ctLocContact" placeholder="e.g. Department office: 0544833571">
+                    </div>
+                    <div class="ct-form-group" style="display:flex;align-items:center;gap:0.5rem;">
+                        <input type="checkbox" id="ctLocPublished" checked style="width:auto;">
+                        <label for="ctLocPublished"
+                            style="text-transform:none;letter-spacing:0;font-size:0.82rem;cursor:pointer;margin-bottom:0;">Published
+                            (visible to visitors)</label>
+                    </div>
+
+                    <div class="ct-success-msg" id="ctFormSuccess">Location saved successfully!</div>
+                    <div class="ct-error-msg" id="ctFormError">Please fill in required fields.</div>
+
+                    <div class="ct-form-actions">
+                        <button class="ct-btn-submit" onclick="ctSaveLocation()" id="ctSaveBtn">Save Location</button>
+                        <button class="ct-btn-cancel" onclick="ctCancelEdit()">Cancel</button>
+                    </div>
+                </div>
+
+                <!-- Location list -->
+                <hr style="border:none;border-top:1px solid var(--border);margin:1.2rem 0;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem;">
+                    <strong style="font-size:0.85rem;">All Locations</strong>
+                    <button class="ct-btn-cancel" onclick="ctLogoutAdmin()"
+                        style="font-size:0.72rem;padding:0.3rem 0.6rem;border-color:var(--red);color:var(--red);">Lock
+                        Admin</button>
+                </div>
+                <div class="ct-admin-list" id="ctAdminList"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete confirm modal -->
+    <div class="ct-modal-overlay" id="ctDeleteModal">
+        <div class="ct-modal" style="max-width:380px;text-align:center;">
+            <button class="ct-modal-close" onclick="document.getElementById('ctDeleteModal').classList.remove('open')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+            </button>
+            <div style="font-size:2rem;margin-bottom:0.5rem;color:var(--red,#ff4d4d);line-height:1;"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></div>
+            <h3>Delete Location?</h3>
+            <p id="ctDeleteMsg" style="margin:0.5rem 0 1.2rem;">This cannot be undone.</p>
+            <div class="ct-form-actions" style="justify-content:center;">
+                <button class="ct-btn-danger" id="ctDeleteConfirmBtn">Delete</button>
+                <button class="ct-btn-cancel"
+                    onclick="document.getElementById('ctDeleteModal').classList.remove('open')">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast container -->
+    <div class="ct-toast-container" id="ctToastContainer"></div>
+
+    <!-- Database SDK with CDN fallback -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Leaflet JS with CDN fallback -->
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        if (typeof L === 'undefined') {
+            const lScript = document.createElement('script');
+            lScript.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+            document.head.appendChild(lScript);
+        }
+    </script>
+
+    <script>
+        /* ════════════════════════════════════════════════════
+           UENR CAMPUS TOUR — App Logic
+           All code is self-contained and isolated from the
+           main Genius Market app.js. Only the database client
+           is shared (same project, new table).
+        ════════════════════════════════════════════════════ */
+
+        /* ── Config ── */
+        const CT_SB_URL = 'https://fczncemdlmvzlyhdhmvm.supabase.co';
+        const CT_SB_KEY = 'sb_publishable_eXk85cm5LtLKMiWwACE0yw_vOHMHi9U';
+        let ctSb = null;
+        try {
+            if (typeof supabase !== 'undefined' && supabase.createClient) {
+                ctSb = supabase.createClient(CT_SB_URL, CT_SB_KEY);
+            }
+        } catch (e) {
+            console.warn('Campus tour init:', e);
+        }
+
+        // UENR Sunyani campus centre
+        const CT_CAMPUS_CENTER = [7.34960, -2.34180];
+        const CT_DEFAULT_ZOOM = 17;
+
+        /* ── State ── */
+        let ctMap = null;
+        let ctMarkers = {};       // id -> L.marker
+        let ctLocations = [];     // all locations from DB + defaults
+        let ctCurrentFilter = 'all';
+        let ctSearchQuery = '';
+        let ctSelectedId = null;
+        let ctEditId = null;
+        let ctIsAdmin = false;
+        let ctPickingLocation = false;
+        let ctDeleteTargetId = null;
+
+        /* ── Category colours ── */
+        const CT_COLORS = {
+            academic: '#e74c3c',
+            administration: '#3498db',
+            library: '#f39c12',
+            laboratory: '#9b59b6',
+            accommodation: '#27ae60',
+            facility: '#1abc9c',
+            genius: '#1e6fd9'
+        };
+        const CT_CAT_LABELS = {
+            academic: 'Academic',
+            administration: 'Administration',
+            library: 'Library / ICT',
+            laboratory: 'Laboratory',
+            accommodation: 'Accommodation',
+            facility: 'Facility',
+            genius: 'Genius Market'
+        };
+
+
+        /* ── Build legends + filter pills from the single colour table ── */
+        function ctBuildLegends() {
+            const cats = Object.keys(CT_COLORS);
+            const item = (c, cls) => `<div class="${cls}-item" style="--cat:${CT_COLORS[c]}"><div class="${cls}-dot"></div>${CT_CAT_LABELS[c]}</div>`;
+            const side = document.getElementById('ctSideLegend');
+            if (side) side.innerHTML = cats.map(c => item(c, 'ct-legend')).join('');
+            const mapL = document.getElementById('ctMapLegendItems');
+            if (mapL) mapL.innerHTML = cats.map(c => item(c, 'ct-map-legend')).join('');
+            const bar = document.getElementById('ctFilterBar');
+            if (bar) bar.innerHTML = '<button class="ct-filter-pill active" data-cat="all" onclick="ctSetFilter(\'all\')">All</button>' +
+                cats.map(c => `<button class="ct-filter-pill" data-cat="${c}" style="--cat:${CT_COLORS[c]}" onclick="ctSetFilter('${c}')">${CT_CAT_LABELS[c]}</button>`).join('');
+        }
+        ctBuildLegends();
+
+        /* ── Default UENR seed locations ──
+           These are populated based on verified geographical data.
+           Admins can edit/delete these and add new ones.
+        ── */
+        const CT_SEED_LOCATIONS = [
+            {
+                id: 'seed-1',
+                name: 'Administration Block',
+                category: 'administration',
+                lat: 7.347929, lng: -2.342206,
+                description: "The main administrative hub of UENR, housing the Registry, Vice-Chancellor's Office, and central university management offices. All official university business and admissions are coordinated here.",
+                photo: null,
+                photos: [],
+                contact: 'Main Office: +233 352 024 050',
+                published: true
+            },
+            {
+                id: 'seed-2',
+                name: 'University Library',
+                category: 'library',
+                lat: 7.34818, lng: -2.342671,
+                description: 'The central library and ICT resource centre for UENR students and staff. Contains academic books, journals, digital resources, e-learning terminals, and internet access points.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-3',
+                name: 'School of Sciences Block',
+                category: 'academic',
+                lat: 7.35111, lng: -2.341735,
+                description: 'Houses the School of Sciences departments including Physics, Chemistry, Mathematics, and Computer Science. Equipped with modern teaching facilities and lecture halls.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-4',
+                name: 'School of Engineering',
+                category: 'academic',
+                lat: 7.348859, lng: -2.340869,
+                description: 'The engineering faculty building hosting departments in Electrical, Civil, Mechanical, and Petroleum Engineering. Includes workshops, drawing offices, and engineering laboratories.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-5',
+                name: 'School of Natural Resources',
+                category: 'academic',
+                lat: 7.349314, lng: -2.343045,
+                description: 'Houses the School of Natural Resources, featuring departments in Forest Resources Technology, Wood Science, and Natural Resources Management. Traces heritage to the former KNUST Faculty.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-6',
+                name: 'Science Laboratory Complex',
+                category: 'laboratory',
+                lat: 7.349346, lng: -2.34112,
+                description: 'State-of-the-art science laboratories serving various departments. Equipped for chemistry, biology, physics experiments, and research activities.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-7',
+                name: 'Student Hostels (North)',
+                category: 'accommodation',
+                lat: 7.351362, lng: -2.343473,
+                description: 'Student residential halls located in the northern part of the campus. Provides accommodation for enrolled UENR students with facilities including study rooms and common areas.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-8',
+                name: 'Campus Cafeteria',
+                category: 'facility',
+                lat: 7.349538, lng: -2.342441,
+                description: 'The main campus cafeteria providing meals and refreshments for students and staff. Located centrally for convenient access between lecture sessions.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-9',
+                name: 'School of Energy',
+                category: 'academic',
+                lat: 7.349367, lng: -2.340334,
+                description: 'Dedicated to energy studies including Renewable Energy and Energy Engineering. Features energy demonstration systems and specialized research facilities for sustainable energy solutions.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-10',
+                name: 'Main Gate / Campus Entrance',
+                category: 'facility',
+                lat: 7.349233, lng: -2.343757,
+                description: 'The main entrance to the UENR campus situated along the Sunyani–Berekum Road in Fiapre. Security checkpoints and visitor registration are located here.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-11',
+                name: 'School of Agriculture & Technology',
+                category: 'academic',
+                lat: 7.350185, lng: -2.341067,
+                description: 'Houses the School of Agriculture and Technology with departments covering Agricultural Engineering, Crop Science, and Food Science and Technology.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-12',
+                name: 'ICT Centre',
+                category: 'library',
+                lat: 7.347902, lng: -2.342527,
+                description: 'The campus information and communications technology centre providing computer labs, internet services, and digital learning resources for students and staff.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true
+            },
+            {
+                id: 'seed-gm-akono',
+                name: 'Genius Market (Akono Restaurant)',
+                category: 'genius',
+                lat: 7.352778, lng: -2.344444,
+                description: 'Genius Market at Akono Restaurant, serving the UENR community. Coordinates: 7°21′10″ N, 2°20′40″ W (7.352778, -2.344444). Elevation: 320 m. Direction reference: 314° NW.',
+                photo: null,
+                photos: [],
+                contact: null,
+                published: true,
+                pin: 'restaurant',
+                pinLabelSide: 'right', pinLabel: 'Akono Restaurant',
+                meta: [['Coordinates', '7°21′10″ N, 2°20′40″ W'], ['Decimal', '7.352778, -2.344444'], ['Elevation', '320 m'], ['Direction', '314° NW']]
+            },
+            {
+                id: 'seed-gm-press',
+                name: 'Genius Market Printing Press',
+                category: 'genius',
+                lat: 7.352778, lng: -2.344722,
+                description: 'Genius Market Printing Press, offering printing services to the UENR community. Coordinates: 7°21′10″ N, 2°20′41″ W (7.352778, -2.344722). Elevation: 320 m. Direction reference: 99° E.',
+                photo: null,
+                photos: [],
+                contact: '054 702 9800',
+                phone: '054 702 9800',
+                menu: [
+                    { title: 'Document Printing', items: [['A4 Black & White', 1], ['A4 Colour', 2], ['A3 Black & White', 2], ['A3 Colour', 4], ['Flyer / Leaflet (A5 Colour)', 1.5]] },
+                    { title: 'Custom Prints', items: [['T-Shirt Print (front)', 20], ['T-Shirt Print (both sides)', 35], ['Mug Print', 25]] },
+                    { title: 'Cards, Certificates & Banners', items: [['ID Card / Badge', 5], ['Certificate Print (A4)', 5], ['Certificate Laminated', 8], ['Banner (per sqft)', 10]] }
+                ],
+                published: true,
+                pin: 'press',
+                pinLabelSide: 'left', pinLabel: 'Printing Press',
+                meta: [['Coordinates', '7°21′10″ N, 2°20′41″ W'], ['Decimal', '7.352778, -2.344722'], ['Elevation', '320 m'], ['Direction', '99° E']]
+            }
+        ];
+
+        /* ── Theme ── */
+        (function () {
+            const saved = (localStorage.getItem('ntc-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+            document.documentElement.setAttribute('data-theme', saved);
+            updateCtThemeIcon(saved);
+        })();
+        function updateCtThemeIcon(theme) {
+            const icon = document.getElementById('ctThemeIcon');
+            if (!icon) return;
+            if (theme === 'dark') {
+                icon.innerHTML = '<path d="M12 7a5 5 0 100 10 5 5 0 000-10zm0-3a1 1 0 011-1V1a1 1 0 01-2 0v2a1 1 0 011 1zm0 16a1 1 0 01-1 1v2a1 1 0 012 0v-2a1 1 0 01-1-1zm9-9a1 1 0 011 1h2a1 1 0 010 2h-2a1 1 0 01-1-1zm-18 0a1 1 0 01-1-1H1a1 1 0 010-2h2a1 1 0 011 1zm14.95-5.64a1 1 0 011.41 0l1.42 1.42a1 1 0 01-1.42 1.41l-1.41-1.41a1 1 0 010-1.42zM4.22 17.66a1 1 0 010 1.42l-1.42 1.41a1 1 0 01-1.41-1.41l1.41-1.42a1 1 0 011.42 0zm13.56 1.42a1 1 0 010-1.42l1.41-1.42a1 1 0 011.42 1.42l-1.42 1.41a1 1 0 01-1.41 0zM4.22 6.34a1 1 0 01-1.42 0L1.39 4.93a1 1 0 011.41-1.42L4.22 4.93a1 1 0 010 1.41z"/>';
+            } else {
+                icon.innerHTML = '<path d="M21.75 15.5a.75.75 0 01-.07 1A9.73 9.73 0 0112 20a9.99 9.99 0 01-9.44-13.33.75.75 0 011.1-.47A7.5 7.5 0 0016.5 13a7.49 7.49 0 004.22-1.3.75.75 0 011.03.4z"/>';
+            }
+        }
+        function ctToggleTheme() {
+            const curr = document.documentElement.getAttribute('data-theme');
+            const next = curr === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', next);
+            localStorage.setItem('ntc-theme', next);
+            updateCtThemeIcon(next);
+        }
+
+        /* ── Toast ── */
+        function ctToast(msg, type = 'info') {
+            const c = document.getElementById('ctToastContainer');
+            const t = document.createElement('div');
+            t.className = `ct-toast ct-toast-${type}`;
+            t.textContent = msg;
+            c.appendChild(t);
+            setTimeout(() => {
+                t.classList.add('fade-out');
+                setTimeout(() => t.remove(), 300);
+            }, 3500);
+        }
+
+        /* ── Custom Marker Icon ── */
+        function ctIcon(color) {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 32" width="24" height="32">
+            <path d="M12 0C5.37 0 0 5.37 0 12c0 8.78 10.5 19.36 11.07 19.93a1.3 1.3 0 001.86 0C13.5 31.36 24 20.78 24 12 24 5.37 18.63 0 12 0z" fill="${color}"/>
+            <circle cx="12" cy="12" r="5.5" fill="#fff" fill-opacity="0.95"/>
+        </svg>`;
+            return L.divIcon({
+                html: svg,
+                className: '',
+                iconSize: [24, 32],
+                iconAnchor: [12, 32],
+                popupAnchor: [0, -34]
+            });
+        }
+
+        /* ── Branded Pin Icon (Genius Market locations): larger pin + glyph + label ── */
+        function ctBrandIcon(loc, color) {
+            const glyphs = {
+                restaurant: '<path d="M8.5 6v5M10.5 6v5M8.5 8.5h2M9.5 11v7M15.5 18V6c-1.7 1-2.5 2.8-2.5 5.2 0 .9.7 1.3 1.5 1.3h1" fill="none" stroke="#1e6fd9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+                press: '<path d="M8.5 9V6.5h7V9M8.5 15.5h-1A1.5 1.5 0 016 14v-3.5A1.5 1.5 0 017.5 9h9a1.5 1.5 0 011.5 1.5V14a1.5 1.5 0 01-1.5 1.5h-1M8.5 13h7v5.5h-7z" fill="none" stroke="#1e6fd9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+            };
+            const side = loc.pinLabelSide === 'left' ? 'left' : 'right';
+            const svg = `<svg class="ct-gpin-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 32" width="34" height="45" aria-hidden="true">
+                <path d="M12 0C5.37 0 0 5.37 0 12c0 8.78 10.5 19.36 11.07 19.93a1.3 1.3 0 001.86 0C13.5 31.36 24 20.78 24 12 24 5.37 18.63 0 12 0z" fill="${color}" stroke="#fff" stroke-width="1.2"/>
+                <circle cx="12" cy="12" r="8.2" fill="#fff"/>
+                <g transform="translate(0 0)">${glyphs[loc.pin] || '<circle cx="12" cy="12" r="3.4" fill="#1e6fd9"/>'}</g>
+            </svg>`;
+            return L.divIcon({
+                html: `<div class="ct-gpin ct-gpin-${side}">${svg}<span class="ct-gpin-label"><small>Genius Market</small>${loc.pinLabel || loc.name}</span></div>`,
+                className: 'ct-gpin-wrap',
+                iconSize: [34, 45],
+                iconAnchor: [17, 45],
+                popupAnchor: [0, -47]
+            });
+        }
+
+        /* ── Initialize Map ── */
+        function ctInitMap() {
+            if (ctMap) {
+                setTimeout(() => ctMap.invalidateSize(), 100);
+                return true;
+            }
+
+            if (typeof L === 'undefined') {
+                console.warn('Leaflet is not loaded yet, scheduling retry...');
+                if (!window._ctLeafletRetryCount) window._ctLeafletRetryCount = 0;
+                if (window._ctLeafletRetryCount < 30) {
+                    window._ctLeafletRetryCount++;
+                    setTimeout(() => {
+                        if (ctInitMap()) {
+                            if (!ctLocations || ctLocations.length === 0) ctLocations = [...CT_SEED_LOCATIONS];
+                            ctPlaceMarkers(ctLocations);
+                            ctRenderList();
+                            const loader = document.getElementById('ctLoading');
+                            if (loader) loader.classList.add('done');
+                        }
+                    }, 150);
+                } else {
+                    const mapNotice = document.getElementById('ctMapNotice');
+                    if (mapNotice) {
+                        mapNotice.textContent = 'Map service is loading or temporarily unavailable. Please refresh.';
+                        mapNotice.style.display = 'block';
+                    }
+                    const loader = document.getElementById('ctLoading');
+                    if (loader) loader.classList.add('done');
+                }
+                return false;
+            }
+
+            try {
+                ctMap = L.map('ct-map', {
+                    center: CT_CAMPUS_CENTER,
+                    zoom: CT_DEFAULT_ZOOM,
+                    zoomControl: false,
+                    attributionControl: true
+                });
+
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                    maxZoom: 20,
+                    minZoom: 12
+                }).addTo(ctMap);
+
+                // Map click for location picking
+                ctMap.on('click', function (e) {
+                    if (ctPickingLocation) {
+                        document.getElementById('ctLocLat').value = e.latlng.lat.toFixed(6);
+                        document.getElementById('ctLocLng').value = e.latlng.lng.toFixed(6);
+                        ctStopPickLocation();
+                        ctToast('Location set: ' + e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5), 'success');
+                        document.getElementById('ctAdminModal').classList.add('open');
+                    }
+                });
+
+                // Multiple resize invalidations to ensure tiles render immediately
+                setTimeout(() => { if (ctMap) ctMap.invalidateSize(); }, 80);
+                setTimeout(() => { if (ctMap) ctMap.invalidateSize(); }, 300);
+
+                return true;
+            } catch (err) {
+                console.error('Error creating Leaflet map:', err);
+                return false;
+            }
+        }
+
+        /* ── Menu + phone for a location (falls back to the built-in Printing Press data) ── */
+        function ctMenuExtras(loc) {
+            const seed = CT_SEED_LOCATIONS.find(s => s.id === 'seed-gm-press');
+            const isPress = loc.id === 'seed-gm-press' || /printing press/i.test(loc.name || '');
+            return {
+                menu: (Array.isArray(loc.menu) && loc.menu.length) ? loc.menu : (isPress ? seed.menu : null),
+                phone: loc.phone || (isPress ? seed.phone : (loc.contact && /^[+\d\s()-]{9,}$/.test(loc.contact) ? loc.contact : null))
+            };
+        }
+
+        /* ── Genius Market info blocks shown inside the map popups ── */
+        function ctGeniusBlocks(loc) {
+            if (loc.category !== 'genius') return '';
+            const isFood = loc.id === 'seed-gm-akono' || /akono|restaurant/i.test(loc.name || '');
+            let h = `<div class="ct-we"><div class="ct-we-title">We do</div>
+                <div class="ct-we-row"><b>Laundry:</b> Wash anything</div>
+                <div class="ct-we-row"><b>Engineering:</b> Phone repairs &amp; more</div></div>`;
+            if (isFood) {
+                h += `<div class="ct-we"><div class="ct-we-title">Order food</div><div class="ct-chips">${
+                    ['Jollof rice', 'Rice balls', 'Fufu', 'Meat'].map(f => `<span class="ct-chip">${f}</span>`).join('')
+                }</div></div>`;
+            }
+            return h;
+        }
+
+        /* ── Place Markers ── */
+        function ctPlaceMarkers(locs) {
+            // Remove old markers
+            Object.values(ctMarkers).forEach(m => ctMap.removeLayer(m));
+            ctMarkers = {};
+
+            const visible = locs.filter(l => l.published !== false);
+            visible.forEach(loc => {
+                const color = CT_COLORS[loc.category] || '#888';
+                const marker = L.marker([loc.lat, loc.lng], { icon: (loc.pin || loc.category === 'genius') ? ctBrandIcon(loc, color) : ctIcon(color) })
+                    .addTo(ctMap);
+
+                const ex = ctMenuExtras(loc);
+                marker.bindPopup(ex.menu ? `
+                <div class="ct-popup ct-popup-has-menu">
+                    <div class="ct-popup-name">${loc.name}</div>
+                    <div class="ct-popup-cat" style="--cat:${CT_COLORS[loc.category] || '#888'}">${CT_CAT_LABELS[loc.category] || loc.category}</div>
+                    ${ctGeniusBlocks(loc)}
+                    <div class="ct-pm">
+                        <div class="ct-pm-title">What we offer</div>
+                        <div class="ct-pm-scroll">
+                            ${ex.menu.map(g => `<div class="ct-pm-group"><div class="ct-pm-gt">${g.title}</div>${g.items.map(i => `<div class="ct-pm-row"><span>${i[0]}</span></div>`).join('')}</div>`).join('')}
+                        </div>
+                    </div>
+                    <div class="ct-popup-actions">
+                        <button class="ct-popup-btn" onclick="ctSelectLocation('${loc.id}')">View Details</button>
+                        ${ex.phone ? `<a class="ct-popup-call" href="tel:${ex.phone.replace(/\s+/g, '')}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>${ex.phone}</a>` : ''}
+                    </div>
+                </div>
+                ` : `
+                <div class="ct-popup">
+                    <div class="ct-popup-name">${loc.name}</div>
+                    <div class="ct-popup-cat" style="--cat:${CT_COLORS[loc.category] || '#888'}">${CT_CAT_LABELS[loc.category] || loc.category}</div>
+                    ${loc.category === 'genius' ? ctGeniusBlocks(loc) : (Array.isArray(loc.meta) ? `<div class="ct-popup-meta">${loc.meta.map(m => `<div><span>${m[0]}</span><b>${m[1]}</b></div>`).join('')}</div>` : '')}
+                    <button class="ct-popup-btn" onclick="ctSelectLocation('${loc.id}')">View Details</button>
+                </div>
+            `, ex.menu ? { maxWidth: 300, minWidth: 250 } : { maxWidth: 260 });
+
+                marker.on('click', function () {
+                    ctHighlightItem(loc.id);
+                });
+
+                ctMarkers[loc.id] = marker;
+            });
+        }
+
+        /* ── Load locations ── */
+        async function ctLoadLocations() {
+            try {
+                if (!window.supabase || !ctSb) {
+                    ctLocations = [...CT_SEED_LOCATIONS];
+                } else {
+                    // Add a 3s timeout race so database delay never prevents map from displaying
+                    const fetchPromise = ctSb
+                        .from('campus_locations')
+                        .select('*')
+                        .order('created_at', { ascending: true });
+                    const timeoutPromise = new Promise((_, reject) =>
+                        setTimeout(() => reject(new Error('Request timed out')), 3000)
+                    );
+
+                    const { data, error } = await Promise.race([fetchPromise, timeoutPromise]);
+
+                    if (error) {
+                        if (error.code === '42P01') {
+                            // Table doesn't exist yet — use seeds
+                            ctLocations = [...CT_SEED_LOCATIONS];
+                            ctToast('Using default campus data. Admin can add custom locations once the database table is created.', 'info');
+                        } else {
+                            throw error;
+                        }
+                    } else if (data && data.length > 0) {
+                        // Merge DB locations with seeds (seeds show if no DB data)
+                        const dbIds = data.map(d => d.id);
+                        const usedSeeds = CT_SEED_LOCATIONS.filter(s => !dbIds.some(dbId => dbId === s.id));
+                        ctLocations = [...data, ...usedSeeds];
+                    } else {
+                        ctLocations = [...CT_SEED_LOCATIONS];
+                    }
+                }
+            } catch (e) {
+                ctLocations = [...CT_SEED_LOCATIONS];
+                console.warn('Campus locations load error:', e.message);
+            }
+
+            if (ctMap) {
+                ctPlaceMarkers(ctLocations);
+            }
+            ctRenderList();
+        }
+
+        /* ── Filter and search ── */
+        function ctGetFiltered() {
+            return ctLocations.filter(l => {
+                if (l.published === false && !ctIsAdmin) return false;
+                if (ctCurrentFilter !== 'all' && l.category !== ctCurrentFilter) return false;
+                if (ctSearchQuery) {
+                    const q = ctSearchQuery.toLowerCase();
+                    return l.name.toLowerCase().includes(q) ||
+                        (l.description || '').toLowerCase().includes(q) ||
+                        (l.category || '').toLowerCase().includes(q);
+                }
+                return true;
+            });
+        }
+
+        function ctSetFilter(cat) {
+            ctCurrentFilter = cat;
+            document.querySelectorAll('.ct-filter-pill').forEach(p => {
+                p.classList.toggle('active', p.dataset.cat === cat);
+            });
+            ctRenderList();
+        }
+
+        function ctSearch(q) {
+            ctSearchQuery = q;
+            ctRenderList();
+        }
+
+        /* ── Render building list ── */
+        function ctRenderList() {
+            const list = document.getElementById('ctBldList');
+            const filtered = ctGetFiltered();
+
+            if (filtered.length === 0) {
+                list.innerHTML = '<div class="ct-empty-state"><div class="ct-empty-icon"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10l10-7 10 7z"/><path d="M3 21h18M5 10v11M9 10v11M15 10v11M19 10v11"/></svg></div>No buildings found.<br><small>Try a different search or filter.</small></div>';
+                return;
+            }
+
+            list.innerHTML = filtered.map(loc => {
+                const color = CT_COLORS[loc.category] || '#888';
+                const isActive = ctSelectedId === loc.id;
+                const catLabel = CT_CAT_LABELS[loc.category] || loc.category;
+                const thumb = loc.photo
+                    ? `<img src="${loc.photo}" class="ct-bld-thumb" alt="${loc.name}" onerror="console.warn('Thumb failed:', this.src); this.style.display='none'; var ph=this.parentElement.querySelector('.ct-bld-thumb-ph'); if(ph) ph.style.display='flex';" loading="lazy">`
+                    : '';
+                const ph = `<div class="ct-bld-thumb-ph" style="--cat:${color};${loc.photo ? 'display:none' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>`;
+
+                return `<div class="ct-bld-item${isActive ? ' active' : ''}" 
+                        id="ct-bld-${loc.id}" 
+                        onclick="ctSelectLocation('${loc.id}')"
+                        role="button" tabindex="0"
+                        aria-label="${loc.name}">
+                ${thumb}${ph}
+                <div class="ct-bld-info">
+                    <div class="ct-bld-name">${loc.name}${loc.published === false ? ' <span style="color:var(--text3);font-size:0.65rem;">(hidden)</span>' : ''}</div>
+                    <div class="ct-bld-cat" style="--cat:${color}">${catLabel}</div>
+                </div>
+                <div class="ct-bld-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 18l6-6-6-6"/></svg></div>
+            </div>`;
+            }).join('');
+        }
+
+        /* ── Select / focus a location ── */
+        function ctSelectLocation(id) {
+            ctSelectedId = id;
+            const loc = ctLocations.find(l => l.id === id);
+            if (!loc) return;
+
+            // Fly map to location
+            ctMap.flyTo([loc.lat, loc.lng], Math.max(ctMap.getZoom(), 18), { duration: 1 });
+
+            // Open popup
+            if (ctMarkers[id]) {
+                setTimeout(() => ctMarkers[id].openPopup(), 600);
+            }
+
+            // Highlight list item
+            ctHighlightItem(id);
+
+            // Show info panel
+            ctShowInfo(loc);
+
+            // Close mobile sidebar
+            if (window.innerWidth <= 768) {
+                document.getElementById('ctSidebar').classList.remove('mobile-open');
+            }
+        }
+
+        function ctHighlightItem(id) {
+            document.querySelectorAll('.ct-bld-item').forEach(el => el.classList.remove('active'));
+            const el = document.getElementById('ct-bld-' + id);
+            if (el) {
+                el.classList.add('active');
+                el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+            ctSelectedId = id;
+        }
+
+        /* ── Info Panel ── */
+        function ctShowInfo(loc) {
+            const panel = document.getElementById('ctInfoPanel');
+            const header = document.getElementById('ctInfoHeader');
+            const body = document.getElementById('ctInfoBody');
+            const color = CT_COLORS[loc.category] || '#888';
+            const catLabel = CT_CAT_LABELS[loc.category] || loc.category;
+
+            // Gallery images
+            const allPhotos = [];
+            if (loc.photo) allPhotos.push(loc.photo);
+            if (loc.photos && Array.isArray(loc.photos)) allPhotos.push(...loc.photos.filter(p => p && p !== loc.photo));
+            if (typeof loc.photos === 'string' && loc.photos.trim()) {
+                loc.photos.split('\n').filter(p => p.trim()).forEach(p => {
+                    if (!allPhotos.includes(p.trim())) allPhotos.push(p.trim());
+                });
+            }
+
+            const mainPhoto = allPhotos[0] || null;
+
+            header.innerHTML = `
+            <div class="ct-info-thumb-wrap">
+                ${mainPhoto
+                    ? `<img src="${mainPhoto}" class="ct-info-thumb" alt="${loc.name}" onerror="console.warn('Campus photo failed to load:', this.src); this.style.display='none'; var ph=this.parentElement.querySelector('.ct-info-thumb-ph'); if(ph) ph.style.display='flex';">`
+                    : ''}
+                <div class="ct-info-thumb-ph" style="${mainPhoto ? 'display:none' : ''}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.5"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                </div>
+            </div>
+            <div class="ct-info-meta">
+                <div class="ct-info-cat" style="--cat:${color}">${catLabel}</div>
+                <div class="ct-info-name">${loc.name}</div>
+                <div class="ct-info-coords"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg> ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}</div>
+            </div>
+            <button class="ct-info-close" onclick="ctCloseInfo()" aria-label="Close info panel">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        `;
+
+            body.innerHTML = `
+            ${loc.description ? `<div class="ct-info-desc">${loc.description}</div>` : '<div class="ct-info-desc" style="color:var(--text3)">No description available yet.</div>'}
+            ${allPhotos.length > 1 ? `
+                <div class="ct-info-gallery" id="ctGallery">
+                    ${allPhotos.map((p, i) => `<img src="${p}" class="ct-gallery-img${i === 0 ? ' active' : ''}" 
+                        onclick="ctGalleryClick('${p}', this)" alt="Photo ${i + 1}" loading="lazy"
+                        onerror="this.style.display='none'">`).join('')}
+                </div>
+            ` : ''}
+            ${loc.contact ? `<div style="font-size:0.78rem;color:var(--text2);margin-bottom:0.75rem;"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg> ${loc.contact}</div>` : ''}
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <button class="ct-info-nav-btn" onclick="ctNavigateTo(${loc.lat}, ${loc.lng})">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+                    Focus on Map
+                </button>
+                ${ctIsAdmin ? `<button class="ct-btn-cancel" style="font-size:0.76rem;padding:0.5rem 0.8rem;" onclick="ctEditLocation('${loc.id}')"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg> Edit</button>` : ''}
+            </div>
+        `;
+
+            panel.classList.add('open');
+        }
+
+        function ctCloseInfo() {
+            document.getElementById('ctInfoPanel').classList.remove('open');
+            ctSelectedId = null;
+            document.querySelectorAll('.ct-bld-item').forEach(el => el.classList.remove('active'));
+        }
+
+        function ctGalleryClick(src, el) {
+            document.getElementById('ctInfoHeader').querySelector('.ct-info-thumb').src = src;
+            document.querySelectorAll('.ct-gallery-img').forEach(i => i.classList.remove('active'));
+            el.classList.add('active');
+        }
+
+        function ctNavigateTo(lat, lng) {
+            ctMap.flyTo([lat, lng], 19, { duration: 1.2 });
+        }
+
+        /* ── Map controls ── */
+        function ctResetView() {
+            ctMap.flyTo(CT_CAMPUS_CENTER, CT_DEFAULT_ZOOM, { duration: 1.2 });
+            ctCloseInfo();
+        }
+
+        function ctZoom(delta) {
+            ctMap.setZoom(ctMap.getZoom() + delta);
+        }
+
+        let ctUserMarker = null, ctUserCircle = null, ctWatchId = null, ctBestAcc = Infinity;
+
+        function ctShowUser(pos) {
+            const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+            if (!ctUserMarker) {
+                const el = document.createElement('div');
+                el.className = 'ct-user-dot';
+                ctUserMarker = L.marker([lat, lng], {
+                    icon: L.divIcon({ html: el, className: '', iconSize: [14, 14], iconAnchor: [7, 7] }),
+                    zIndexOffset: 1000
+                }).addTo(ctMap).bindPopup('You are here');
+                ctUserCircle = L.circle([lat, lng], { radius: accuracy, weight: 1, color: '#4285f4', fillOpacity: 0.12 }).addTo(ctMap);
+            } else {
+                ctUserMarker.setLatLng([lat, lng]);
+                ctUserCircle.setLatLng([lat, lng]).setRadius(accuracy);
+            }
+            ctUserMarker.setPopupContent('You are here<br><small>Accurate to ~' + Math.round(accuracy) + ' m</small>');
+        }
+
+        function ctLocateUser() {
+            if (!navigator.geolocation) {
+                ctToast('Geolocation is not supported by your browser.', 'error');
+                return;
+            }
+            if (!window.isSecureContext) {
+                ctToast('Location needs a secure (https) connection.', 'error');
+                return;
+            }
+            if (ctWatchId !== null) { navigator.geolocation.clearWatch(ctWatchId); ctWatchId = null; }
+            ctBestAcc = Infinity;
+            let centred = false;
+            ctToast('Getting your exact location…', 'info');
+            // watchPosition lets the GPS chip warm up; we keep refining until accuracy is good
+            ctWatchId = navigator.geolocation.watchPosition(pos => {
+                const acc = pos.coords.accuracy;
+                if (acc > ctBestAcc * 1.5 && centred) return;   // ignore worse, jumpy fixes
+                ctBestAcc = Math.min(ctBestAcc, acc);
+                ctShowUser(pos);
+                if (!centred) {
+                    centred = true;
+                    ctMap.flyTo([pos.coords.latitude, pos.coords.longitude], 18, { duration: 1 });
+                    ctUserMarker.openPopup();
+                }
+                if (acc <= 20) {                                // good GPS fix: stop to save battery
+                    navigator.geolocation.clearWatch(ctWatchId); ctWatchId = null;
+                    ctToast('Location found (±' + Math.round(acc) + ' m).', 'success');
+                }
+            }, err => {
+                if (ctWatchId !== null) { navigator.geolocation.clearWatch(ctWatchId); ctWatchId = null; }
+                const msg = err.code === 1 ? 'Location permission denied. Allow location access in your browser/phone settings.'
+                          : err.code === 2 ? 'Location unavailable. Turn on GPS / Location Services and try again.'
+                          : 'Location request timed out. Please try again outdoors.';
+                ctToast(msg, 'error');
+            }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+            // stop after 25 s with the best fix we have
+            setTimeout(() => { if (ctWatchId !== null) { navigator.geolocation.clearWatch(ctWatchId); ctWatchId = null; } }, 25000);
+        }
+
+        /* ── Mobile sidebar ── */
+        function ctToggleSidebar() {
+            document.getElementById('ctSidebar').classList.toggle('mobile-open');
+        }
+
+        /* ── Admin section ── */
+        function ctOpenAdminPanel() {
+            // Strictly guard: only allow if admin is authenticated
+            if (!ctIsAdmin && !ctCheckMainAppAdmin()) {
+                ctToast('Admin access required. Please log in with an admin account on the main site.', 'error');
+                return;
+            }
+
+            const modal = document.getElementById('ctAdminModal');
+            document.getElementById('ctAdminLoginSection').style.display = 'none';
+            document.getElementById('ctAdminPanel').style.display = '';
+            ctRenderAdminList();
+            modal.classList.add('open');
+        }
+
+        function ctActivateAdmin() {
+            ctIsAdmin = true;
+            sessionStorage.setItem('ct_admin', '1');
+            sessionStorage.setItem('technoid_admin', '1');
+            const badge = document.getElementById('ctAdminBadge');
+            const footer = document.getElementById('ctSidebarFooter');
+            const trigger = document.getElementById('ctAdminTrigger');
+            const label = document.getElementById('ctAdminTriggerLabel');
+            if (badge) badge.style.display = 'inline-block';
+            if (footer) footer.style.display = 'block';
+            if (trigger) {
+                trigger.style.display = 'flex';
+                trigger.classList.add('admin-mode');
+            }
+            if (label) label.textContent = 'Admin — Manage Locations';
+            { const f = document.getElementById('ctAddFab'); if (f) f.classList.add('show'); }
+            ctRenderList();
+        }
+
+        function ctDeactivateAdmin() {
+            ctIsAdmin = false;
+            sessionStorage.removeItem('ct_admin');
+            sessionStorage.removeItem('technoid_admin');
+            const badge = document.getElementById('ctAdminBadge');
+            const footer = document.getElementById('ctSidebarFooter');
+            const trigger = document.getElementById('ctAdminTrigger');
+            const label = document.getElementById('ctAdminTriggerLabel');
+            if (badge) badge.style.display = 'none';
+            if (footer) footer.style.display = 'none';
+            if (trigger) {
+                trigger.style.display = 'none';
+                trigger.classList.remove('admin-mode');
+            }
+            if (label) label.textContent = 'Admin — Manage Locations';
+            { const f = document.getElementById('ctAddFab'); if (f) f.classList.remove('show'); }
+            ctCloseAdminModal();
+            ctRenderList();
+        }
+
+        function ctCloseAdminModal() {
+            document.getElementById('ctAdminModal').classList.remove('open');
+            ctStopPickLocation();
+        }
+
+        function ctCheckMainAppAdmin() {
+            try {
+                const raw = localStorage.getItem('technoid_user') || sessionStorage.getItem('technoid_user_session');
+                if (raw) {
+                    const u = JSON.parse(raw);
+                    if (u && (u.role === 'admin' || (u.email && u.email.toLowerCase().includes('admin')))) {
+                        ctIsAdmin = true;
+                        sessionStorage.setItem('technoid_admin', '1');
+                        sessionStorage.setItem('ct_admin', '1');
+                        return true;
+                    }
+                }
+            } catch (e) {
+                console.warn('Error reading admin credentials:', e);
+            }
+            ctIsAdmin = false;
+            sessionStorage.removeItem('technoid_admin');
+            sessionStorage.removeItem('ct_admin');
+            return false;
+        }
+
+        function ctLogoutAdmin() {
+            ctDeactivateAdmin();
+            ctToast('Admin mode deactivated', 'info');
+        }
+
+        /* ── Location form ── */
+        function ctClearForm() {
+            ['ctLocName', 'ctLocDesc', 'ctLocLat', 'ctLocLng', 'ctLocPhoto', 'ctLocPhotos', 'ctLocContact'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            document.getElementById('ctLocCat').value = 'academic';
+            document.getElementById('ctLocPublished').checked = true;
+            document.getElementById('ctPhotoPreview').style.display = 'none';
+            document.getElementById('ctPhotoPreview').src = '';
+            document.getElementById('ctLocPhotoFile').value = '';
+            document.getElementById('ctFormSuccess').style.display = 'none';
+            document.getElementById('ctFormError').style.display = 'none';
+            ctEditId = null;
+            document.getElementById('ctSaveBtn').textContent = 'Save Location';
+            document.getElementById('ctAdminModalTitle').textContent = 'Manage Campus Locations';
+        }
+
+        function ctCancelEdit() {
+            ctClearForm();
+        }
+
+        function ctPreviewPhoto(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const img = document.getElementById('ctPhotoPreview');
+                    img.src = e.target.result;
+                    img.style.display = 'block';
+                    document.getElementById('ctLocPhoto').value = '';
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        async function ctSaveLocation() {
+            const errEl = document.getElementById('ctFormError');
+            const sucEl = document.getElementById('ctFormSuccess');
+            errEl.style.display = 'none'; sucEl.style.display = 'none';
+
+            if (!ctIsAdmin && !ctCheckMainAppAdmin()) {
+                errEl.textContent = 'Admin access required. Please log in with an admin account.';
+                errEl.style.display = 'block';
+                return;
+            }
+
+            const name = document.getElementById('ctLocName').value.trim();
+            const category = document.getElementById('ctLocCat').value;
+            const desc = document.getElementById('ctLocDesc').value.trim();
+            const lat = parseFloat(document.getElementById('ctLocLat').value);
+            const lng = parseFloat(document.getElementById('ctLocLng').value);
+            const photoUrl = document.getElementById('ctLocPhoto').value.trim();
+            const photosRaw = document.getElementById('ctLocPhotos').value.trim();
+            const contact = document.getElementById('ctLocContact').value.trim();
+            const published = document.getElementById('ctLocPublished').checked;
+            const fileInput = document.getElementById('ctLocPhotoFile');
+
+            if (!name || isNaN(lat) || isNaN(lng)) {
+                errEl.textContent = 'Please fill in the name, latitude, and longitude.';
+                errEl.style.display = 'block';
+                return;
+            }
+
+            let finalPhotoUrl = photoUrl;
+            // Handle file upload
+            if (fileInput.files && fileInput.files[0]) {
+                const file = fileInput.files[0];
+                const ext = file.name.split('.').pop();
+                const path = `campus/${Date.now()}_${Math.random().toString(36).substr(2, 6)}.${ext}`;
+                const { error: upErr } = await ctSb.storage.from('campus_photos').upload(path, file, { upsert: true });
+                if (upErr) {
+                    // Fallback: convert to base64 data URL and store directly in the DB
+                    ctToast('Storage bucket not found — saving photo as embedded data instead.', 'info');
+                    try {
+                        finalPhotoUrl = await new Promise((resolve, reject) => {
+                            const reader = new FileReader();
+                            reader.onload = e => resolve(e.target.result);
+                            reader.onerror = () => reject(new Error('FileReader failed'));
+                            reader.readAsDataURL(file);
+                        });
+                    } catch (b64Err) {
+                        ctToast('Could not read photo file. Use the URL field instead.', 'error');
+                        finalPhotoUrl = photoUrl; // fall back to typed URL if any
+                    }
+                } else {
+                    const { data: urlData } = ctSb.storage.from('campus_photos').getPublicUrl(path);
+                    finalPhotoUrl = urlData.publicUrl;
+                }
+            }
+
+            // Parse additional photos
+            const photosArr = photosRaw
+                ? photosRaw.split('\n').map(p => p.trim()).filter(p => p)
+                : [];
+
+            const record = {
+                name, category, description: desc,
+                lat, lng,
+                photo: finalPhotoUrl || null,
+                photos: photosArr,
+                contact: contact || null,
+                published,
+                updated_at: new Date().toISOString()
+            };
+
+            try {
+                let result;
+                if (ctEditId && !ctEditId.startsWith('seed-')) {
+                    // Update existing DB record
+                    result = await ctSb.from('campus_locations').update(record).eq('id', ctEditId);
+                } else {
+                    // Insert new
+                    record.created_at = new Date().toISOString();
+                    result = await ctSb.from('campus_locations').insert([record]).select();
+                }
+
+                if (result.error) {
+                    if (result.error.code === '42P01') {
+                        // Table missing — give SQL to create it
+                        ctToast('Database table not yet created. See console for setup SQL.', 'error');
+                        console.log('%c== UENR CAMPUS TOUR — DATABASE SETUP ==\n\nRun this in your database SQL editor:\n\n' +
+                            CT_SETUP_SQL, 'color:#56BAF8;font-family:monospace;');
+                        errEl.textContent = 'Database table missing. Check console (F12) for setup instructions.';
+                        errEl.style.display = 'block';
+                        return;
+                    }
+                    throw result.error;
+                }
+
+                sucEl.style.display = 'block';
+                setTimeout(() => sucEl.style.display = 'none', 3000);
+                ctClearForm();
+                await ctLoadLocations();
+                ctRenderAdminList();
+                ctToast('Location saved!', 'success');
+
+            } catch (e) {
+                errEl.textContent = 'Error: ' + e.message;
+                errEl.style.display = 'block';
+            }
+        }
+
+        const CT_SETUP_SQL = `
+-- UENR Campus Tour: Create campus_locations table
+CREATE TABLE IF NOT EXISTS campus_locations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'facility',
+    description TEXT,
+    lat DOUBLE PRECISION NOT NULL,
+    lng DOUBLE PRECISION NOT NULL,
+    photo TEXT,
+    photos TEXT[] DEFAULT '{}',
+    contact TEXT,
+    published BOOLEAN DEFAULT true,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Enable Row Level Security
+ALTER TABLE campus_locations ENABLE ROW LEVEL SECURITY;
+
+-- Anyone can read published locations
+CREATE POLICY "Public read published locations" ON campus_locations
+    FOR SELECT USING (published = true);
+
+-- Authenticated admins can do anything (adjust based on your admin role setup)
+CREATE POLICY "Admin full access" ON campus_locations
+    FOR ALL USING (
+        auth.jwt() ->> 'role' = 'admin'
+        OR (SELECT role FROM public.users WHERE auth_id = auth.uid()) = 'admin'
+    );
+
+-- Create storage bucket for campus photos (run in the dashboard Storage tab or via API)
+-- Bucket name: campus_photos (make it public)
+`;
+
+        function ctEditLocation(id) {
+            if (!ctIsAdmin && !ctCheckMainAppAdmin()) {
+                ctToast('Admin access required.', 'error');
+                return;
+            }
+            const loc = ctLocations.find(l => l.id === id);
+            if (!loc) return;
+            ctEditId = id;
+            document.getElementById('ctLocName').value = loc.name || '';
+            document.getElementById('ctLocCat').value = loc.category || 'academic';
+            document.getElementById('ctLocDesc').value = loc.description || '';
+            document.getElementById('ctLocLat').value = loc.lat || '';
+            document.getElementById('ctLocLng').value = loc.lng || '';
+            document.getElementById('ctLocPhoto').value = loc.photo || '';
+            document.getElementById('ctLocContact').value = loc.contact || '';
+            document.getElementById('ctLocPublished').checked = loc.published !== false;
+            document.getElementById('ctLocPhotos').value = Array.isArray(loc.photos)
+                ? loc.photos.join('\n') : (loc.photos || '');
+            if (loc.photo) {
+                const prev = document.getElementById('ctPhotoPreview');
+                prev.src = loc.photo;
+                prev.style.display = 'block';
+            }
+            document.getElementById('ctSaveBtn').textContent = 'Update Location';
+            document.getElementById('ctAdminModalTitle').textContent = 'Edit Location';
+            document.getElementById('ctAdminModal').classList.add('open');
+            document.getElementById('ctAdminLoginSection').style.display = 'none';
+            document.getElementById('ctAdminPanel').style.display = '';
+            // Scroll form into view
+            document.getElementById('ctLocName').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function ctConfirmDelete(id) {
+            if (!ctIsAdmin && !ctCheckMainAppAdmin()) {
+                ctToast('Admin access required.', 'error');
+                return;
+            }
+            const loc = ctLocations.find(l => l.id === id);
+            if (!loc) return;
+            ctDeleteTargetId = id;
+            document.getElementById('ctDeleteMsg').textContent = `Delete "${loc.name}"? This cannot be undone.`;
+            document.getElementById('ctDeleteModal').classList.add('open');
+            document.getElementById('ctDeleteConfirmBtn').onclick = async () => {
+                document.getElementById('ctDeleteModal').classList.remove('open');
+                if (id.startsWith('seed-')) {
+                    ctToast('Cannot delete built-in seed locations from client. Add them to the DB first, then delete.', 'info');
+                    return;
+                }
+                const { error } = await ctSb.from('campus_locations').delete().eq('id', id);
+                if (error) { ctToast('Delete failed: ' + error.message, 'error'); return; }
+                ctToast('Location deleted.', 'success');
+                await ctLoadLocations();
+                ctRenderAdminList();
+                ctCloseInfo();
+            };
+        }
+
+        function ctRenderAdminList() {
+            const container = document.getElementById('ctAdminList');
+            if (!container) return;
+            if (ctLocations.length === 0) {
+                container.innerHTML = '<p style="color:var(--text3);font-size:0.8rem;text-align:center;">No locations yet.</p>';
+                return;
+            }
+            container.innerHTML = ctLocations.map(loc => `
+            <div class="ct-admin-list-item">
+                <div style="flex:1;min-width:0;">
+                    <div class="ct-admin-item-name">${loc.name}</div>
+                    <div class="ct-admin-item-cat" style="--cat:${CT_COLORS[loc.category] || '#888'}">${CT_CAT_LABELS[loc.category] || loc.category}${loc.published === false ? ' · Hidden' : ''}</div>
+                </div>
+                <button class="ct-btn-cancel" style="font-size:0.72rem;padding:0.3rem 0.6rem;" onclick="ctEditLocation('${loc.id}')">Edit</button>
+                <button class="ct-btn-danger" style="font-size:0.72rem;padding:0.3rem 0.6rem;" onclick="ctConfirmDelete('${loc.id}')">Delete</button>
+            </div>
+        `).join('');
+        }
+
+        /* ── Round + button: start a new location (tap map to drop the pin, then fill the form) ── */
+        function ctAddLocationFab() {
+            if (!ctIsAdmin && !ctCheckMainAppAdmin()) {
+                ctToast('Admin access required. Please log in with an admin account on the main site.', 'error');
+                return;
+            }
+            document.getElementById('ctAdminLoginSection').style.display = 'none';
+            document.getElementById('ctAdminPanel').style.display = '';
+            ctClearForm();
+            ctRenderAdminList();
+            ctStartPickLocation();
+            if (window.innerWidth <= 768) document.getElementById('ctSidebar').classList.remove('mobile-open');
+            ctToast('Tap the map where the new location is', 'info');
+        }
+
+        /* ── Location picking ── */
+        function ctStartPickLocation() {
+            ctPickingLocation = true;
+            document.getElementById('ctPickHint').classList.add('show');
+            document.getElementById('ctAdminModal').classList.remove('open');
+            ctMap.getContainer().style.cursor = 'crosshair';
+            ctToast('Click anywhere on the map to set coordinates', 'info');
+        }
+
+        function ctStopPickLocation() {
+            ctPickingLocation = false;
+            document.getElementById('ctPickHint').classList.remove('show');
+            if (ctMap) ctMap.getContainer().style.cursor = '';
+        }
+
+        /* ── Restore admin session ── */
+        function ctRestoreAdminSync() {
+            if (ctCheckMainAppAdmin()) {
+                ctActivateAdmin();
+            } else {
+                ctDeactivateAdmin();
+            }
+        }
+
+        async function ctRestoreAdminAsync() {
+            // Only check remote session if not already confirmed admin
+            if (ctIsAdmin) return;
+            try {
+                if (ctSb && ctSb.auth) {
+                    const sessionPromise = ctSb.auth.getSession();
+                    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('Auth timeout')), 2500));
+                    const { data: { session } } = await Promise.race([sessionPromise, timeoutPromise]);
+                    if (session && session.user) {
+                        const { data: user } = await ctSb.from('users').select('*').eq('auth_id', session.user.id).maybeSingle();
+                        if (user && (user.role === 'admin' || (user.email && user.email.toLowerCase().includes('admin')))) {
+                            const currentUser = { id: user.id, auth_id: user.auth_id, user_id: user.user_id, username: user.username, name: user.name, phone: user.phone, email: user.email || '', avatar: user.avatar || '', role: user.role || 'user' };
+                            if (localStorage.getItem('technoid_user')) {
+                                localStorage.setItem('technoid_user', JSON.stringify(currentUser));
+                            } else {
+                                sessionStorage.setItem('technoid_user_session', JSON.stringify(currentUser));
+                            }
+                            ctActivateAdmin();
+                        }
+                    }
+                }
+            } catch (err) {
+                // Non-blocking background verification
+            }
+        }
+
+        /* ── Init ── */
+        function ctInitApp() {
+            const hideLoading = () => {
+                const loader = document.getElementById('ctLoading');
+                if (loader) loader.classList.add('done');
+                if (ctMap) {
+                    setTimeout(() => ctMap.invalidateSize(), 50);
+                    setTimeout(() => ctMap.invalidateSize(), 250);
+                }
+            };
+
+            // Fast safety timeout: guarantee loader disappears within 800ms
+            const safetyTimer = setTimeout(hideLoading, 800);
+
+            try {
+                // Apply theme immediately
+                const theme = (localStorage.getItem('ntc-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+                document.documentElement.setAttribute('data-theme', theme);
+                updateCtThemeIcon(theme);
+
+                // Check admin status immediately (synchronous, 0 network wait)
+                ctRestoreAdminSync();
+
+                // Initialize map immediately!
+                const mapOk = ctInitMap();
+
+                // Immediately seed locations so map & directory show data with zero network delay
+                if (!ctLocations || ctLocations.length === 0) {
+                    ctLocations = [...CT_SEED_LOCATIONS];
+                }
+                if (ctMap) {
+                    ctPlaceMarkers(ctLocations);
+                }
+                ctRenderList();
+
+                // In background: fetch latest locations & verify remote admin session
+                ctLoadLocations();
+                ctRestoreAdminAsync();
+            } catch (err) {
+                console.error('Campus tour init error:', err);
+                if (!ctLocations || ctLocations.length === 0) {
+                    ctLocations = [...CT_SEED_LOCATIONS];
+                }
+                if (ctMap) ctPlaceMarkers(ctLocations);
+                ctRenderList();
+            } finally {
+                clearTimeout(safetyTimer);
+                hideLoading();
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            window.addEventListener('DOMContentLoaded', ctInitApp);
+        } else {
+            ctInitApp();
+        }
+
+        // Storage event listener to sync admin state when logging in/out in other tabs
+        window.addEventListener('storage', e => {
+            if (e.key === 'technoid_user' || e.key === 'technoid_user_session' || e.key === 'technoid_admin') {
+                ctRestoreAdminSync();
+            }
+        });
+        document.addEventListener('click', e => {
+            const panel = document.getElementById('ctInfoPanel');
+            const mapWrap = document.getElementById('ctMapWrap');
+            if (panel.classList.contains('open') && mapWrap.contains(e.target) && !panel.contains(e.target)) {
+                // Only close if clicking the map canvas (not the panel)
+                if (e.target.id === 'ct-map' || e.target.classList.contains('leaflet-container') ||
+                    e.target.classList.contains('leaflet-pane') || e.target.tagName === 'CANVAS') {
+                    ctCloseInfo();
+                }
+            }
+        });
+    </script>
+</body>
+
+</html>

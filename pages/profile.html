@@ -8,13 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css?v=6">
-  <link rel="stylesheet" href="../css/dashboard.css?v=5">
+  <link rel="stylesheet" href="../css/style.css?v=7">
+  <link rel="stylesheet" href="../css/dashboard.css?v=11">
   <link rel="stylesheet" href="../css/responsive.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="manifest" href="../manifest.json">
   <link rel="icon" type="image/png" href="../icons/logo.PNG">
-  <meta name="theme-color" content="#003BF7">
+  <meta name="theme-color" content="#3B8526">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -27,21 +27,21 @@
     /* Hero Card: banner on top, identity row in normal flow below (no overflow) */
     .profile-hero {
       position: relative;
-      background: var(--card-bg, #fff);
-      border: 1px solid var(--border, #e5e7eb);
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: var(--radius-lg, 14px);
       overflow: hidden;
       isolation: isolate;
       width: 100%;
       box-sizing: border-box;
       margin-bottom: 20px;
-      box-shadow: 0 4px 24px rgba(0,59,247,0.08);
+      box-shadow: 0 4px 24px rgba(59, 133, 38, 0.10);
     }
 
     .profile-hero-banner {
       position: relative;
       height: 110px;
-      background: linear-gradient(120deg, #003BF7 0%, #6C47FF 50%, #00C6AE 100%);
+      background: linear-gradient(120deg, #3B8526 0%, #2B661A 55%, #56BAF8 100%);
     }
 
     .profile-hero-banner::after {
@@ -63,8 +63,8 @@
       gap: 8px;
       padding: 5px 12px 5px 6px;
       border-radius: 999px;
-      background: rgba(255,255,255,0.92);
-      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+      background: var(--surface);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.14);
     }
 
     .profile-hero-brand img {
@@ -77,7 +77,7 @@
     .profile-hero-brand span {
       font-size: 0.85rem;
       font-weight: 800;
-      color: #003BF7;
+      color: var(--primary);
       letter-spacing: -0.2px;
     }
 
@@ -102,8 +102,8 @@
       width: 88px;
       height: 88px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #003BF7 0%, #6C47FF 100%);
-      border: 4px solid var(--card-bg, #fff);
+      background: linear-gradient(135deg, #3B8526 0%, #56BAF8 100%);
+      border: 4px solid var(--surface);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -111,7 +111,7 @@
       font-weight: 700;
       color: #fff;
       letter-spacing: -0.5px;
-      box-shadow: 0 4px 18px rgba(0,59,247,0.22);
+      box-shadow: 0 4px 18px rgba(59, 133, 38, 0.25);
       cursor: pointer;
       transition: box-shadow 0.2s;
       position: relative;
@@ -218,8 +218,8 @@
 
     /* ─── Compact panel card ─── */
     .profile-panel {
-      background: var(--card-bg, #fff);
-      border: 1px solid var(--border, #e5e7eb);
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: var(--radius-lg, 14px);
       padding: 18px 18px;
       transition: box-shadow 0.18s;
@@ -265,27 +265,27 @@
     }
 
     .action-btn:hover {
-      background: var(--surface, #f5f5f5);
-      border-color: var(--primary, #003BF7);
-      color: var(--primary, #003BF7);
+      background: var(--surface-hover);
+      border-color: var(--primary);
+      color: var(--primary);
     }
 
     .action-btn.danger {
       border-color: transparent;
-      color: #E53E3E;
+      color: #B83B32;
     }
 
     .action-btn.danger:hover {
-      background: #FFF5F5;
-      border-color: #FED7D7;
-      color: #C53030;
+      background: var(--danger-ghost);
+      border-color: rgba(91, 16, 11, 0.35);
+      color: var(--danger);
     }
 
     .action-btn-icon {
       width: 28px;
       height: 28px;
       border-radius: 7px;
-      background: var(--surface, #f3f4f6);
+      background: var(--surface-hover);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -294,15 +294,15 @@
     }
 
     .action-btn:hover .action-btn-icon {
-      background: rgba(0,59,247,0.09);
+      background: var(--primary-ghost);
     }
 
     .action-btn.danger .action-btn-icon {
-      background: #FFF5F5;
+      background: var(--danger-ghost);
     }
 
     .action-btn.danger:hover .action-btn-icon {
-      background: #FED7D7;
+      background: rgba(91, 16, 11, 0.2);
     }
 
     /* ─── Info rows ─── */
@@ -371,8 +371,8 @@
     }
 
     .profile-form-inner {
-      background: var(--card-bg, #fff);
-      border: 1px solid var(--border, #e5e7eb);
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: var(--radius-lg, 14px);
       padding: 22px 24px 24px;
     }
@@ -461,8 +461,8 @@
 
     [data-theme="dark"] .action-btn:hover,
     body.dark .action-btn:hover {
-      background: rgba(0,59,247,0.14);
-      border-color: rgba(0,59,247,0.4);
+      background: rgba(59, 133, 38, 0.16);
+      border-color: rgba(86, 186, 248, 0.4);
     }
 
     [data-theme="dark"] .info-row,
@@ -505,16 +505,16 @@
       letter-spacing: 0.08em;
       padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(0,59,247,0.12);
-      color: #003BF7;
-      border: 1px solid rgba(0,59,247,0.18);
+      background: rgba(59, 133, 38, 0.12);
+      color: var(--primary);
+      border: 1px solid rgba(59, 133, 38, 0.22);
     }
 
     [data-theme="dark"] .role-badge,
     body.dark .role-badge {
-      background: rgba(0,59,247,0.22);
-      color: #7DA9FF;
-      border-color: rgba(0,59,247,0.35);
+      background: rgba(86, 186, 248, 0.16);
+      color: #56BAF8;
+      border-color: rgba(86, 186, 248, 0.35);
     }
 
     /* Divider line */
@@ -543,19 +543,19 @@
       background:
         linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px) 0 0 / 28px 28px,
         linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px) 0 0 / 28px 28px,
-        linear-gradient(115deg, #0B1F5C 0%, #0A3CC9 55%, #1B6BE0 100%);
+        linear-gradient(115deg, #2B661A 0%, #3B8526 55%, #56BAF8 100%);
     }
     .profile-hero-brand {
-      background: rgba(255,255,255,.96);
-      box-shadow: 0 1px 2px rgba(0,0,0,.12);
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgba(0,0,0,.14);
     }
     .profile-avatar-circle {
-      background: linear-gradient(145deg, #0A3CC9, #1B6BE0);
+      background: linear-gradient(145deg, #3B8526, #2B661A);
       border-width: 4px;
-      box-shadow: 0 0 0 1px var(--pp-line), 0 6px 16px -4px rgba(10,60,201,.35);
+      box-shadow: 0 0 0 1px var(--pp-line), 0 6px 16px -4px rgba(59, 133, 38, .35);
       transition: transform .25s var(--pp-ease), box-shadow .25s var(--pp-ease);
     }
-    .profile-avatar-circle:hover { transform: scale(1.03); box-shadow: 0 0 0 1px var(--pp-line), 0 10px 22px -6px rgba(10,60,201,.45); }
+    .profile-avatar-circle:hover { transform: scale(1.03); box-shadow: 0 0 0 1px var(--pp-line), 0 10px 22px -6px rgba(59, 133, 38, .45); }
     .avatar-cam-badge { transition: opacity .2s var(--pp-ease); backdrop-filter: blur(1px); }
     .profile-display-name { font-size: 1.4rem; letter-spacing: -.01em; }
     .profile-display-name:empty, .profile-display-name.is-loading { min-width: 160px; }
@@ -694,12 +694,34 @@
             <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
             Attendance
           </a>
+          <a href="campus-tour.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
+            Campus Map
+          </a>
         </div>
         <div class="sidebar-section">
           <div class="sidebar-section-title">Account</div>
           <a href="profile.html" class="sidebar-link active">
             <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
             Profile Settings
+          </a>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Campus &amp; Support</div>
+          <a href="https://geniusmarket.online" target="_blank" rel="noopener" class="sidebar-partner-link" title="Buy or order anything on campus">
+            <img src="../assets/gm.jpeg" alt="Genius Market" class="sidebar-partner-logo">
+            <div class="sidebar-partner-meta">
+              <strong>Genius Market</strong>
+              <span>Buy &amp; order on campus</span>
+            </div>
+          </a>
+          <a href="https://technoidfix.online" target="_blank" rel="noopener" class="sidebar-partner-link" title="Engineering support, project ideas & fabrication">
+            <img src="../assets/technoidfix.jpeg" alt="TechnoidFix" class="sidebar-partner-logo">
+            <div class="sidebar-partner-meta">
+              <strong>TechnoidFix</strong>
+              <span>Engineering &amp; fabrication</span>
+            </div>
           </a>
         </div>
       </div>
@@ -1061,5 +1083,6 @@
       ['profileExamsCount', 'profileAvgScore'].forEach(function (id) { var el = document.getElementById(id); if (el) countUp(el); });
     })();
   </script>
+  <script src="../js/campus-map-tab.js?v=2"></script>
 </body>
 </html>

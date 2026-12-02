@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css?v=6">
+  <link rel="stylesheet" href="../css/style.css?v=7">
   <link rel="stylesheet" href="../css/auth.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -66,20 +66,20 @@
       gap: 14px;
       width: 100%;
       padding: 16px 24px;
-      background: white;
-      border: 1.5px solid #e2e8f0;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
       border-radius: 14px;
       font-size: 16px;
       font-weight: 600;
-      color: #1a1a2e;
+      color: var(--text);
       cursor: pointer;
       transition: all 0.2s ease;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      box-shadow: var(--shadow-sm);
       font-family: 'Inter', sans-serif;
     }
     .btn-google-large:hover {
-      border-color: #4285f4;
-      box-shadow: 0 4px 20px rgba(66, 133, 244, 0.2);
+      border-color: var(--primary);
+      box-shadow: 0 4px 20px rgba(59, 133, 38, 0.22);
       transform: translateY(-1px);
     }
     .btn-google-large svg { width: 22px; height: 22px; flex-shrink: 0; }
@@ -113,13 +113,13 @@
     .google-only-footer { margin-top: 32px; font-size: 13px; color: var(--text-light); }
     .google-only-footer a { color: var(--primary); text-decoration: none; font-weight: 600; }
     .status-msg { margin-top: 16px; padding: 12px; border-radius: 10px; font-size: 13px; display: none; }
-    .status-msg.loading { display: block; background: rgba(17, 150, 232, 0.1); color: var(--primary); }
+    .status-msg.loading { display: block; background: var(--primary-ghost); color: var(--primary); }
     .status-msg.error { display: block; background: rgba(244, 63, 94, 0.1); color: #f43f5e; }
   </style>
   <!-- PWA -->
   <link rel="manifest" href="../manifest.json">
   <link rel="icon" type="image/png" href="../icons/logo.PNG">
-  <meta name="theme-color" content="#003BF7">
+  <meta name="theme-color" content="#3B8526">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

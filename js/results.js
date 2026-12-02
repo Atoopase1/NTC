@@ -212,7 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .cert-card {
               width: 100%;
               max-width: 900px;
-              border: 14px solid #003BF7;
+              border: 14px solid #3B8526;
               padding: 18px;
               background: #fdfdfd;
             }
@@ -233,7 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             .cert-subtitle {
               font-size: 17px;
-              color: #003BF7;
+              color: #3B8526;
               font-style: italic;
               margin-bottom: 36px;
             }

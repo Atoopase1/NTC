@@ -500,7 +500,7 @@
 
     if (coursesToDisplay.length === 0) {
       grid.innerHTML = `
-        <div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; background: #ffffff; border: 1px dashed var(--border); border-radius: 14px;">
+        <div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; background: var(--surface); border: 1px dashed var(--border); border-radius: 14px;">
           <div style="margin-bottom: 8px; color: var(--text-light);"><svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><line x1="12" y1="6" x2="12" y2="12"/><line x1="9" y1="9" x2="15" y2="9"/></svg></div>
           <h3 style="margin: 0 0 6px; font-size: 16px; color: var(--text);">No Courses Found</h3>
           <p style="margin: 0 0 16px; font-size: 13px; color: var(--text-light);">
@@ -1587,8 +1587,8 @@
         <title>PrepTrack - Official Academic Attendance Register</title>
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 28px; color: #1e293b; }
-          .header { border-bottom: 2px solid #003bf7; padding-bottom: 14px; margin-bottom: 20px; }
-          .header h1 { font-size: 22px; margin: 0 0 6px; color: #003bf7; }
+          .header { border-bottom: 2px solid #3B8526; padding-bottom: 14px; margin-bottom: 20px; }
+          .header h1 { font-size: 22px; margin: 0 0 6px; color: #3B8526; }
           table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
           th, td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
           th { background: #f1f5f9; font-weight: 700; color: #334155; }
@@ -1974,11 +1974,11 @@
           </td>
         </tr>
         ${isSelected ? `
-          <tr class="session-actions-subrow" style="background:#f8fafc; border-bottom:2px solid #cbd5e1;">
+          <tr class="session-actions-subrow" style="background:var(--surface-hover); border-bottom:2px solid var(--border);">
             <td colspan="8" style="padding:10px 16px;">
               <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-                <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:#334155;">
-                  <span>Session: <strong style="color:#0f172a;">${escapeHtml(session.title)}</strong></span>
+                <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-light);">
+                  <span>Session: <strong style="color:var(--text);">${escapeHtml(session.title)}</strong></span>
                   <span class="status-badge ${statusClass}" style="font-size:10px; padding:2px 6px;">${statusText}</span>
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
@@ -2254,7 +2254,7 @@
 
       const statusBadge = isVerified
         ? `<span class="status-badge verified">Verified</span>`
-        : `<span class="status-badge rejected" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a;">Flagged (${distStr})</span>`;
+        : `<span class="status-badge rejected" style="background:var(--warning-ghost); color:var(--warning-dark); border:1px solid rgba(227,232,103,0.45);">Flagged (${distStr})</span>`;
 
       const actionButtons = isVerified
         ? `
@@ -2266,7 +2266,7 @@
           <button type="button" class="btn btn-sm btn-outline" style="color:#ef4444; border-color:#ef4444; padding:4px 8px; font-size:12px;" onclick="window.adminAttendance.deleteSubmissionRecord('${s.id}')" title="Delete record">Delete</button>
         `;
 
-      const rowBg = !isVerified ? 'background: #fffbeb;' : '';
+      const rowBg = !isVerified ? 'background: var(--warning-ghost);' : '';
 
       rowsHtml += `
         <tr style="${rowBg}">

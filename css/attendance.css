@@ -62,8 +62,8 @@
   display: block;
   margin-top: 8px;
   padding: 8px 12px;
-  background: var(--surface, #f8fafc);
-  border-left: 3px solid var(--primary, #003bf7);
+  background: var(--surface);
+  border-left: 3px solid var(--primary);
   border-radius: 4px;
   font-style: normal;
   font-size: 0.85rem;
@@ -191,8 +191,8 @@
 
 .attendance-modal-body input:focus {
   outline: none;
-  border-color: var(--primary, #003bf7);
-  box-shadow: 0 0 0 3px rgba(0, 59, 247, 0.15);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(59, 133, 38, 0.16);
 }
 
 .attendance-modal-body input[readonly] {
@@ -222,34 +222,38 @@
 }
 
 .attendance-status-box.info {
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1e40af;
+  background: var(--info-ghost);
+  border: 1px solid rgba(86, 186, 248, 0.35);
+  color: var(--info);
 }
 
 .attendance-status-box.error {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #991b1b;
+  background: var(--danger-ghost);
+  border: 1px solid rgba(91, 16, 11, 0.3);
+  color: var(--danger);
+}
+
+[data-theme="dark"] .attendance-status-box.error {
+  color: #FCA5A5;
 }
 
 .attendance-status-box.success {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  color: #166534;
+  background: var(--primary-ghost);
+  border: 1px solid rgba(59, 133, 38, 0.3);
+  color: var(--primary);
 }
 
 .attendance-status-box.warning {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #92400e;
+  background: var(--warning-ghost);
+  border: 1px solid rgba(227, 232, 103, 0.45);
+  color: var(--warning-dark);
 }
 
 .attendance-spinner {
   width: 18px;
   height: 18px;
-  border: 2px solid rgba(0, 59, 247, 0.2);
-  border-top-color: var(--primary, #003bf7);
+  border: 2px solid rgba(59, 133, 38, 0.22);
+  border-top-color: var(--primary);
   border-radius: 50%;
   animation: attSpin 0.7s linear infinite;
   display: inline-block;
@@ -336,8 +340,8 @@
 }
 
 .register-kpi-icon.primary {
-  background: rgba(0, 59, 247, 0.1);
-  color: var(--primary, #003bf7);
+  background: var(--primary-ghost);
+  color: var(--primary);
 }
 
 .register-kpi-icon.success {
@@ -446,8 +450,8 @@
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
   font-size: 11px;
   font-weight: 600;
-  color: var(--primary, #003bf7);
-  background: rgba(0, 59, 247, 0.08);
+  color: var(--primary);
+  background: var(--primary-ghost);
   padding: 2px 6px;
   border-radius: 5px;
   display: inline-block;
@@ -488,14 +492,14 @@
 }
 
 .btn-copy-clip:hover {
-  border-color: var(--primary, #003bf7) !important;
-  color: var(--primary, #003bf7) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary) !important;
   transform: translateY(-1px);
 }
 
 .admin-notice-card {
-  background: linear-gradient(135deg, rgba(0, 59, 247, 0.06), rgba(0, 59, 247, 0.02));
-  border: 1.5px solid rgba(0, 59, 247, 0.2);
+  background: linear-gradient(135deg, rgba(59, 133, 38, 0.08), rgba(86, 186, 248, 0.06));
+  border: 1.5px solid rgba(59, 133, 38, 0.24);
   border-radius: 14px;
   padding: 16px 20px;
 }
@@ -567,8 +571,8 @@
 }
 
 .view-toggle-btn.active {
-  background: var(--surface, #ffffff);
-  color: var(--primary, #003bf7);
+  background: var(--surface);
+  color: var(--primary);
   box-shadow: 0 1px 3px rgba(0,0,0,0.08);
 }
 
@@ -601,16 +605,17 @@
 .courses-search-wrap input {
   width: 100%;
   padding: 10px 14px 10px 38px;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface, #ffffff);
+  background: var(--surface);
+  color: var(--text);
   font-size: 14px;
   outline: none;
   transition: border-color 0.2s;
 }
 
 .courses-search-wrap input:focus {
-  border-color: var(--primary, #003bf7);
+  border-color: var(--primary);
 }
 
 .courses-search-wrap svg {
@@ -643,8 +648,8 @@
 
 .course-card:hover {
   transform: translateY(-3px);
-  border-color: var(--primary, #003bf7);
-  box-shadow: 0 10px 25px rgba(0, 59, 247, 0.08);
+  border-color: var(--primary);
+  box-shadow: 0 10px 25px rgba(59, 133, 38, 0.12);
 }
 
 .course-card-header {
@@ -771,9 +776,9 @@
 }
 
 .ranking-back-btn:hover {
-  background: var(--background, #f8fafc);
-  border-color: var(--primary, #003bf7);
-  color: var(--primary, #003bf7);
+  background: var(--surface-hover);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .ranking-title-group h2 {
@@ -827,14 +832,14 @@
 }
 
 .ranking-table th {
-  background: #f8fafc;
+  background: var(--background);
   padding: 9px 14px;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #475569;
-  border-bottom: 2px solid #e2e8f0;
+  color: var(--text-light);
+  border-bottom: 2px solid var(--border);
   text-align: left;
 }
 
@@ -845,13 +850,14 @@
 
 .ranking-table td {
   padding: 9px 14px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--border-light);
   vertical-align: middle;
   font-size: 12px;
+  color: var(--text);
 }
 
 .ranking-table tbody tr:hover {
-  background: #fafbfe;
+  background: var(--surface-hover);
 }
 
 .ranking-student-cell {
@@ -863,7 +869,7 @@
 .ranking-num-badge {
   font-size: 13px;
   font-weight: 800;
-  color: var(--primary, #003bf7);
+  color: var(--primary);
   min-width: 24px;
   line-height: 1.2;
 }
@@ -947,13 +953,14 @@
 }
 
 .course-modal-card {
-  background: #ffffff !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
   border-radius: 16px !important;
   width: 100% !important;
   max-width: 480px !important;
   padding: 26px !important;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
-  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35) !important;
+  border: 1px solid var(--border) !important;
   position: relative !important;
   box-sizing: border-box !important;
 }
@@ -986,31 +993,31 @@
   gap: 14px;
   padding: 14px 16px;
   border-radius: 12px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
   margin-bottom: 16px;
   transition: all 0.25s ease;
   position: relative;
 }
 
 .maps-gps-container.calibrating {
-  background: #f0f7ff;
-  border-color: #93c5fd;
+  background: var(--info-ghost);
+  border-color: rgba(86, 186, 248, 0.45);
 }
 
 .maps-gps-container.verified {
-  background: #f0fdf4;
-  border-color: #86efac;
+  background: var(--primary-ghost);
+  border-color: rgba(59, 133, 38, 0.4);
 }
 
 .maps-gps-container.flagged {
-  background: #fffbeb;
-  border-color: #fcd34d;
+  background: var(--warning-ghost);
+  border-color: rgba(227, 232, 103, 0.5);
 }
 
 .maps-gps-container.error {
-  background: #fef2f2;
-  border-color: #fca5a5;
+  background: var(--danger-ghost);
+  border-color: rgba(91, 16, 11, 0.45);
 }
 
 /* Maps Radar Ping Animation */
@@ -1054,25 +1061,25 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #2563eb;
-  border: 2.5px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+  background: #56BAF8;
+  border: 2.5px solid var(--surface);
+  box-shadow: 0 2px 6px rgba(86, 186, 248, 0.45);
   transition: background-color 0.3s ease;
 }
 
 .maps-gps-container.verified .maps-radar-dot {
-  background: #16a34a;
-  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.4);
+  background: #3B8526;
+  box-shadow: 0 2px 6px rgba(59, 133, 38, 0.45);
 }
 
 .maps-gps-container.flagged .maps-radar-dot {
-  background: #d97706;
-  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.4);
+  background: #B5BA32;
+  box-shadow: 0 2px 6px rgba(227, 232, 103, 0.45);
 }
 
 .maps-gps-container.error .maps-radar-dot {
-  background: #dc2626;
-  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.4);
+  background: #5B100B;
+  box-shadow: 0 2px 6px rgba(91, 16, 11, 0.45);
 }
 
 @keyframes mapsRadarPulse {
@@ -1094,7 +1101,7 @@
 .maps-gps-title {
   font-size: 0.925rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--text);
   margin-bottom: 3px;
   display: flex;
   align-items: center;
@@ -1104,7 +1111,7 @@
 
 .maps-gps-desc {
   font-size: 0.825rem;
-  color: #475569;
+  color: var(--text-light);
   line-height: 1.45;
 }
 
@@ -1121,21 +1128,21 @@
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 6px;
-  background: #e2e8f0;
-  color: #334155;
+  background: var(--border);
+  color: var(--text);
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
 .maps-gps-container.verified .maps-accuracy-pill {
-  background: #dcfce7;
-  color: #15803d;
+  background: var(--primary-ghost);
+  color: var(--primary);
 }
 
 .maps-gps-container.flagged .maps-accuracy-pill {
-  background: #fef3c7;
-  color: #b45309;
+  background: var(--warning-ghost);
+  color: var(--warning-dark);
 }
 
 .btn-warning-submit {
@@ -1160,13 +1167,13 @@
 }
 
 .permission-guide-box {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
+  background: var(--warning-ghost);
+  border: 1px solid rgba(227, 232, 103, 0.45);
   border-radius: 8px;
   padding: 10px 14px;
   margin-top: 10px;
   font-size: 12.5px;
-  color: #92400e;
+  color: var(--warning-dark);
   line-height: 1.45;
 }
 
@@ -1177,12 +1184,12 @@
 }
 
 .session-table-row:hover {
-  background: #f8fafc;
+  background: var(--surface-hover);
 }
 
 .session-table-row.selected {
-  background: #eff6ff !important;
-  border-left: 3px solid var(--primary, #003bf7);
+  background: var(--primary-ghost) !important;
+  border-left: 3px solid var(--primary);
 }
 
 .session-actions-subrow {
