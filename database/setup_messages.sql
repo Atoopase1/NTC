@@ -1,5 +1,5 @@
 -- ============================================
--- NTC Exam Prep - Messages / Announcements Setup
+-- PREPTRACK - Messages / Announcements Setup
 -- ============================================
 
 CREATE TABLE IF NOT EXISTS public.messages (

@@ -1,5 +1,5 @@
 -- ================================================================
--- NTC EXAM PREP — EMERGENCY RLS FIX
+-- PREPTRACK — EMERGENCY RLS FIX
 -- Run this in your Supabase SQL Editor.
 -- Drops ALL policies on affected tables and recreates them clean.
 -- No recursive profile lookups anywhere.

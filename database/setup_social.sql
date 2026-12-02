@@ -1,5 +1,5 @@
 -- ============================================
--- NTC Exam Prep - Social Post System Setup
+-- PREPTRACK - Social Post System Setup
 -- Run this in your Supabase SQL Editor
 -- ============================================
 

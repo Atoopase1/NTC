@@ -1,5 +1,5 @@
 /* ============================================
-   NTC Exam Prep - Dashboard Styles
+   PrepTrack - Dashboard Styles
    Dashboard layout, widgets, analytics
    ============================================ */
 
@@ -1019,7 +1019,6 @@
   .dashboard-main .widget-body {
     text-align: left;
   }
-}
 
   /* Subject overview grid full width on laptop */
   .subject-overview-grid {
@@ -1050,4 +1049,323 @@
 .dashboard-main .page-header p {
   color: var(--text-light);
   font-size: var(--text-base);
+}
+
+/* ============================================
+   Simple & Professional Student Dashboard
+   Calm hierarchy, clean cards, minimal visual noise
+   ============================================ */
+.dashboard-main.student-dashboard {
+  max-width: 1060px;
+  padding: 24px 28px 36px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Header */
+.dash-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.dash-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin: 0 0 4px;
+  line-height: 1.25;
+}
+
+.dash-subtitle {
+  font-size: 13.5px;
+  color: var(--text-light);
+  margin: 0;
+}
+
+.dash-cta {
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+}
+
+/* 3 Summary KPI Cards */
+.dash-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.dash-kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  box-shadow: var(--shadow-xs);
+}
+
+.dash-kpi-avg {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dash-kpi-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-light);
+  margin-bottom: 6px;
+}
+
+.dash-kpi-value {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.dash-kpi-subject {
+  font-size: 18px;
+  font-weight: 700;
+  text-transform: capitalize;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dash-mini-ring {
+  width: 48px !important;
+  height: 48px !important;
+  flex-shrink: 0;
+  margin: 0 !important;
+}
+
+.dash-mini-ring circle {
+  stroke-width: 10 !important;
+}
+
+.dash-mini-ring .ring-chart-value {
+  font-size: 11px !important;
+  font-weight: 700;
+}
+
+/* 2-Column Content Grid */
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.dash-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+
+.dash-card-subjects {
+  grid-column: 1 / -1;
+}
+
+.dash-card .widget-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.dash-card .widget-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.dash-card .widget-action {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.dash-card .widget-body {
+  padding: 16px 18px;
+}
+
+.dash-card .widget-body.no-padding {
+  padding: 0;
+}
+
+/* Minimal Performance Bar Chart */
+.student-dashboard .chart-container {
+  height: 155px;
+}
+
+.student-dashboard .bar-chart {
+  height: 145px;
+  gap: 14px;
+  padding-top: 8px;
+  border-bottom: 1px solid var(--border-light);
+  padding-bottom: 2px;
+}
+
+.student-dashboard .bar-chart-item {
+  gap: 6px;
+}
+
+.student-dashboard .bar-chart-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-light);
+}
+
+.student-dashboard .bar-chart-bar {
+  max-width: 28px;
+  border-radius: 5px 5px 0 0;
+  background: var(--primary);
+}
+
+.student-dashboard .bar-chart-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-light);
+  line-height: 1.25;
+}
+
+/* Clean Recent Exams List */
+.student-dashboard .recent-score-item {
+  padding: 12px 18px;
+  gap: 12px;
+}
+
+.student-dashboard .recent-score-subject h5 {
+  font-size: 13.5px;
+  font-weight: 600;
+  text-transform: capitalize;
+  margin-bottom: 2px;
+}
+
+.student-dashboard .recent-score-subject p {
+  font-size: 11.5px;
+  color: var(--text-lighter);
+}
+
+.student-dashboard .recent-score-value {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.student-dashboard .recent-score-value.pass {
+  color: #059669;
+}
+
+[data-theme="dark"] .student-dashboard .recent-score-value.pass {
+  color: #34D399;
+}
+
+/* Clean Subject Mastery */
+.student-dashboard .personalize-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: var(--background);
+  border: 1px solid var(--border-light);
+  font-size: 12.5px;
+  color: var(--text-light);
+}
+
+.student-dashboard .personalize-note a {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.student-dashboard .personalize-note a:hover {
+  text-decoration: underline;
+}
+
+.student-dashboard .subject-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.student-dashboard .subject-overview-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  cursor: default;
+}
+
+.student-dashboard .subject-overview-card:hover {
+  border-color: var(--border);
+  box-shadow: none;
+}
+
+.student-dashboard .subject-overview-header {
+  margin-bottom: 8px;
+}
+
+.student-dashboard .subject-overview-name {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: capitalize;
+  min-width: 0;
+}
+
+.student-dashboard .subject-overview-score {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.student-dashboard .subject-overview-bar {
+  height: 5px;
+  background: var(--border);
+  border-radius: 99px;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .dash-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-main.student-dashboard {
+    padding: 16px;
+  }
+
+  .dash-kpis {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .dash-cta {
+    width: 100%;
+    text-align: center;
+    justify-content: center;
+  }
+
+  .student-dashboard .subject-overview-grid {
+    grid-template-columns: 1fr;
+  }
 }

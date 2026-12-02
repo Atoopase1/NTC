@@ -1,5 +1,5 @@
 // ============================================
-// NTC Exam Prep - Supabase Integration
+// PREPTRACK - Supabase Integration
 // Connects to Supabase backend for Auth & DB
 // ============================================
 

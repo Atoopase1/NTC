@@ -1,5 +1,5 @@
 -- ================================================================
--- NTC EXAM PREP — SUPER ADMIN MIGRATION
+-- PREPTRACK — SUPER ADMIN MIGRATION
 -- Adds admin_permissions column and updates RLS.
 -- ================================================================
 

@@ -1,5 +1,5 @@
 // ============================================
-// NTC Exam Prep - Profile Logic
+// PREPTRACK - Profile Logic
 // Handles profile updates, password changes, stats
 // ============================================
 

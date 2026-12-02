@@ -1,5 +1,5 @@
 // ============================================
-// NTC Exam Prep - Admin Logic
+// PREPTRACK - Admin Logic
 // Subjects, Lessons (with file uploads), Tabs
 // ============================================
 

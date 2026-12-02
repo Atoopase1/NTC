@@ -1,5 +1,5 @@
 /* ============================================
-   NTC Exam Prep - Exam & Results Styles
+   PREPTRACK - Exam & Results Styles
    CBT exam interface, timer, results display
    ============================================ */
 
@@ -714,7 +714,7 @@
 
 /* Print Styles */
 @media print {
-  .navbar, .footer, .results-actions, .scroll-top {
+  .navbar, .pt-footer, .results-actions, .scroll-top {
     display: none !important;
   }
   

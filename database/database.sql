@@ -1,5 +1,5 @@
 -- ============================================
--- NTC Exam Prep - Supabase Database Setup
+-- PREPTRACK - Supabase Database Setup
 -- Safe to run multiple times!
 -- ============================================
 

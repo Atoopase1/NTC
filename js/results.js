@@ -1,5 +1,5 @@
 // ============================================
-// NTC Exam Prep - Results Logic
+// PrepTrack - Results Logic
 // Displays exam score, charts, and review
 // ============================================
 
@@ -305,11 +305,11 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="cert-card">
             <div class="cert-inner">
               <div class="cert-title">Certificate of Achievement</div>
-              <div class="cert-subtitle">NTC Exam Preparation Platform</div>
+              <div class="cert-subtitle">PrepTrack Exam Preparation Platform</div>
               <div class="cert-text">This is to certify that</div>
               <div class="cert-name">${fullName}</div>
               <div class="cert-text">has successfully completed the examination for</div>
-              <div style="font-size:22px;font-weight:700;color:#1e1b4b;margin:12px 0 20px;">${result.subject || 'NTC Prep Mock Exam'}</div>
+              <div style="font-size:22px;font-weight:700;color:#1e1b4b;margin:12px 0 20px;">${result.subject || 'PrepTrack Mock Exam'}</div>
               <div class="cert-details">
                 <div class="cert-detail-box">
                   <div class="cert-detail-value">${result.percentage}%</div>

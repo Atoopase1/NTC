@@ -1,5 +1,5 @@
 // ============================================
-// NTC Exam Prep - Authentication Logic
+// PREPTRACK - Authentication Logic
 // Login and Registration form handling
 // ============================================
 

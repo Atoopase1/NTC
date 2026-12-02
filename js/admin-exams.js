@@ -1,5 +1,5 @@
 // ============================================
-// NTC Exam Prep - Admin Scheduled Exams Logic
+// PREPTRACK - Admin Scheduled Exams Logic
 // ============================================
 
 document.addEventListener('DOMContentLoaded', async () => {

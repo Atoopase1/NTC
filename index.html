@@ -17,6 +17,7 @@
   <!-- CSS -->
   <link rel="stylesheet" href="css/style.css?v=6">
   <link rel="stylesheet" href="css/responsive.css">
+  <link rel="stylesheet" href="css/footer.css">
 
   <!-- Lottie Player -->
   <script src="https://unpkg.com/@lottiefiles/lottie-player@latest/dist/lottie-player.js"></script>
@@ -577,72 +578,90 @@
   </section>
 
   <!-- Footer -->
-  <footer class="footer">
-    <div class="container">
-      <div class="footer-grid">
-        <div class="footer-about">
-          <a href="#" class="footer-brand">
-            <div class="brand-icon"><img src="icons/logo.PNG" alt="PrepTrack Logo"></div>
-            <span>PrepTrack</span>
-          </a>
-          <p>The premium online preparation platform for the Ghana National Teaching Council (NTC) Licensure
-            Examination. We help teachers pass with confidence.</p>
-          <div class="footer-socials">
-            <a href="#" class="footer-social-link">f</a>
-            <a href="#" class="footer-social-link">t</a>
-            <a href="#" class="footer-social-link">in</a>
-            <a href="#" class="footer-social-link">ig</a>
-          </div>
-        </div>
+  <footer class="pt-footer" role="contentinfo">
+    <div class="ptf-glow" aria-hidden="true"></div>
 
-        <div>
-          <h4 class="footer-heading">Quick Links</h4>
-          <div class="footer-links">
-            <a href="index.html" class="footer-link">Home</a>
-            <a href="#features" class="footer-link">Features</a>
-            <a href="#pricing" class="footer-link">Pricing</a>
-            <a href="pages/contact.html" class="footer-link">Contact Us</a>
-          </div>
-        </div>
+    <div class="ptf-trust">
+      <div class="ptf-trust-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+        <div><strong>NTC-Focused Practice</strong><span>Built around the licensure exam</span></div>
+      </div>
+      <div class="ptf-trust-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+        <div><strong>Timed Mock Exams</strong><span>Practice under real exam conditions</span></div>
+      </div>
+      <div class="ptf-trust-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+        <div><strong>Study Anywhere</strong><span>Phone, tablet or laptop</span></div>
+      </div>
+    </div>
 
-        <div>
-          <h4 class="footer-heading">Platform</h4>
-          <div class="footer-links">
-            <a href="pages/login.html" class="footer-link">Login</a>
-            <a href="pages/register.html" class="footer-link">Register</a>
-            <a href="pages/dashboard.html" class="footer-link">Student Dashboard</a>
-          </div>
-        </div>
-
-        <div>
-          <h4 class="footer-heading">Legal</h4>
-          <div class="footer-links">
-            <a href="#" class="footer-link">Terms of Service</a>
-            <a href="#" class="footer-link">Privacy Policy</a>
-            <a href="#" class="footer-link">Refund Policy</a>
-            <a href="#" class="footer-link">Cookie Policy</a>
-          </div>
-        </div>
+    <div class="ptf-main">
+      <div class="ptf-brand">
+        <a href="index.html" class="ptf-logo" aria-label="PrepTrack home">
+          <img src="icons/logo.PNG" alt="PrepTrack logo" width="44" height="44" loading="lazy">
+          <span class="ptf-wordmark">Prep<em>Track</em></span>
+        </a>
+        <p class="ptf-tagline">NTC Licensure Exam Prep</p>
+        <p class="ptf-desc">The premium online preparation platform for the Ghana National Teaching Council (NTC) Licensure Examination. We help teachers pass with confidence.</p>
       </div>
 
-      <div class="footer-bottom">
-        <p>&copy; 2026 PrepTrack. All rights reserved.</p>
-        <div class="footer-bottom-links" style="align-items: center; gap: 24px;">
-          <p>Designed for Ghanaian Teachers</p>
-          <div
-            style="background: rgba(0, 59, 247, 0.1); border: 1px solid rgba(0, 59, 247, 0.3); padding: 10px 18px; border-radius: 8px; display: flex; flex-direction: column; text-align: right; align-items: flex-end;">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="color: #fff; font-size: 13px;">Built by <span
-                  style="color: #003BF7; font-weight: 800; font-size: 14px; letter-spacing: 0.5px;">TechnoidFix</span></span>
-              <img src="assets/technoidfix-logo.png" alt="TechnoidFix Logo"
-                style="height: 24px; width: auto; object-fit: contain;">
-            </div>
-            <a href="https://technoidfix.online/contact" target="_blank"
-              style="font-size: 11px; color: #ffcc00; text-decoration: none; margin-top: 4px; font-weight: 600; opacity: 1 !important;">Need
-              a system like this? Contact Us</a>
-          </div>
-        </div>
+      <div class="ptf-col" role="navigation" aria-label="Quick links">
+        <h4 class="ptf-heading">Quick Links</h4>
+        <ul>
+          <li><a href="index.html">Home</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#subjects">Subjects</a></li>
+          <li><a href="pages/contact.html">Contact Us</a></li>
+        </ul>
       </div>
+
+      <div class="ptf-col" role="navigation" aria-label="Platform">
+        <h4 class="ptf-heading">Platform</h4>
+        <ul>
+          <li><a href="pages/login.html">Log In</a></li>
+          <li><a href="pages/register.html">Register</a></li>
+          <li><a href="pages/dashboard.html">Student Dashboard</a></li>
+        </ul>
+      </div>
+
+      <div class="ptf-col ptf-contact">
+        <h4 class="ptf-heading">Contact</h4>
+        <ul>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+            <span>East Legon, Accra, Ghana</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
+            <a href="tel:+233541234567">+233 (0) 54 123 4567</a>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+            <a href="mailto:support@preptrack.com.gh">support@preptrack.com.gh</a>
+          </li>
+        </ul>
+        <a class="ptf-cta" href="pages/contact.html">Get in touch</a>
+      </div>
+    </div>
+
+    <div class="ptf-bottom">
+      <small>&copy; 2026 PrepTrack. All rights reserved.</small>
+      <span class="ptf-tag">Designed for Ghanaian Teachers</span>
+      <a href="#" class="ptf-top" aria-label="Back to top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        <span>Top</span>
+      </a>
+    </div>
+
+    <div class="ptf-credit">
+      <span class="ptf-credit-line" aria-hidden="true"></span>
+      <a class="ptf-credit-link" href="https://technoidfix.online/contact" target="_blank" rel="noopener" aria-label="Designed and developed by TechnoidFix">
+        <span class="ptf-credit-label">Designed &amp; developed by</span>
+        <img src="assets/technoidfix-logo.png" alt="TechnoidFix logo" width="30" height="30" loading="lazy">
+        <strong>Technoid<em>Fix</em></strong>
+      </a>
+      <span class="ptf-credit-line" aria-hidden="true"></span>
     </div>
   </footer>
 

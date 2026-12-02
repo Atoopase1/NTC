@@ -1,4 +1,4 @@
-﻿// ============================================
+// ============================================
 // PrepTrack - Dashboard Logic
 // Handles dashboard data, charts, course personalization, and interactions
 // ============================================
@@ -115,7 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Animate in widgets
     document.querySelectorAll('.widget').forEach((el, index) => {
       el.style.opacity = '0';
-      el.style.animation = `fadeInUp 0.4s ease ${index * 0.08}s forwards`;
+      el.style.animation = `fadeInUp 0.35s ease ${index * 0.06}s forwards`;
     });
   }
 
@@ -133,15 +133,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // Total Exams
     examsTakenEl.textContent = history.length;
 
-    // Average Score
     const totalPercentage = history.reduce((acc, curr) => acc + curr.percentage, 0);
     const avgScore = Math.round(totalPercentage / history.length);
     avgScoreEl.textContent = `${avgScore}%`;
 
-    // Best Subject
     const bestExam = history.reduce((prev, current) => (prev.percentage > current.percentage) ? prev : current);
     bestSubjectEl.textContent = bestExam.subject;
   }
@@ -152,21 +149,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (history.length === 0) {
       container.innerHTML = `
-        <div class="empty-state">
-          <p>No exams taken yet.</p>
+        <div class="empty-state" style="padding: 20px;">
+          <p style="font-size: 13px; color: var(--text-light);">No exams taken yet.</p>
         </div>
       `;
       return;
     }
 
-    // Get 4 most recent
     const recent = [...history].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 4);
 
     let html = '<div class="recent-scores-list">';
     recent.forEach(exam => {
       const date = new Date(exam.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-      const isPass = exam.percentage >= 50;
-      const statusClass = isPass ? 'pass' : 'fail';
+      const statusClass = exam.percentage >= 50 ? 'pass' : 'fail';
 
       html += `
         <div class="recent-score-item">
@@ -199,24 +194,18 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // Calculate best score for each subject
     const subjectScores = {};
     subjects.forEach(sub => {
       const exams = history.filter(h => h.subject === sub);
-      if (exams.length > 0) {
-        const best = Math.max(...exams.map(e => e.percentage));
-        subjectScores[sub] = best;
-      } else {
-        subjectScores[sub] = 0;
-      }
+      subjectScores[sub] = exams.length > 0 ? Math.max(...exams.map(e => e.percentage)) : 0;
     });
 
     let html = '';
     if (!hasCustomPreferences) {
       html += `
-        <div style="background:rgba(0,59,247,0.06); border:1px solid rgba(0,59,247,0.15); border-radius:8px; padding:10px 14px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <span style="font-size:13px; color:var(--text);"><strong style="color:var(--primary);">Personalize:</strong> Showing all courses. Select only your subjects for a customized portal.</span>
-          <a href="courses.html" class="btn btn-sm btn-outline" style="font-size:12px; padding:4px 10px;">Select Courses &rarr;</a>
+        <div class="personalize-note">
+          <span>Showing all courses. Select only your enrolled subjects for a focused view.</span>
+          <a href="courses.html">Select courses &rarr;</a>
         </div>
       `;
     }
@@ -224,30 +213,21 @@ document.addEventListener('DOMContentLoaded', () => {
     html += '<div class="subject-overview-grid">';
 
     Object.entries(subjectScores).forEach(([subject, score]) => {
-      let iconClass = 'pedagogy';
-      if (subject.includes('General')) iconClass = 'general';
-      if (subject.includes('Curriculum')) iconClass = 'curriculum';
-      if (subject.includes('Assessment')) iconClass = 'assessment';
-      if (subject.includes('ICT')) iconClass = 'ict';
-      if (subject.includes('Psychology')) iconClass = 'psychology';
-
-      let fillClass = '';
-      if (score === 0) fillClass = 'style="background: var(--border-light);"';
-      else if (score >= 70) fillClass = 'style="background: var(--accent);"';
-      else if (score >= 50) fillClass = 'style="background: var(--warning);"';
-      else fillClass = 'style="background: var(--danger);"';
+      let fillColor = 'var(--border-light)';
+      if (score >= 70) fillColor = '#10B981';
+      else if (score >= 50) fillColor = 'var(--primary)';
+      else if (score > 0) fillColor = 'var(--warning)';
 
       html += `
         <div class="subject-overview-card">
           <div class="subject-overview-header">
-            <div class="subject-overview-name">
-              <span style="width: 8px; height: 8px; border-radius: 50%; display: inline-block;" class="subject-icon ${iconClass}"></span>
-              ${subject}
+            <div class="subject-overview-name" title="${subject}">
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${subject}</span>
             </div>
             <div class="subject-overview-score">${score}%</div>
           </div>
           <div class="subject-overview-bar">
-            <div class="subject-overview-fill" ${fillClass} style="width: ${score}%"></div>
+            <div class="subject-overview-fill" style="background: ${fillColor}; width: ${score}%"></div>
           </div>
         </div>
       `;
@@ -256,7 +236,6 @@ document.addEventListener('DOMContentLoaded', () => {
     html += '</div>';
     container.innerHTML = html;
 
-    // Trigger animations
     setTimeout(() => {
       const fills = container.querySelectorAll('.subject-overview-fill');
       fills.forEach(fill => {
@@ -282,20 +261,19 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // Sort chronologically, max 6 items for clean compact fit
     const sortedHistory = [...history].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-6);
 
     let html = '<div class="bar-chart">';
 
     sortedHistory.forEach(exam => {
       const date = new Date(exam.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-      const shortName = exam.subject.split(' ').map(w => w[0]).join('');
+      const shortName = exam.subject.split(' ').map(w => w[0]).join('').toUpperCase();
 
       html += `
-        <div class="bar-chart-item">
+        <div class="bar-chart-item" title="${exam.subject} · ${exam.percentage}% (${date})">
           <div class="bar-chart-value">${exam.percentage}%</div>
           <div class="bar-chart-bar" style="height: 0%" data-height="${exam.percentage}%"></div>
-          <div class="bar-chart-label" title="${exam.subject}\n${date}">${shortName}<br><span style="font-size: 8px; opacity:0.8;">${date}</span></div>
+          <div class="bar-chart-label">${shortName}<br><span style="font-size: 9px; opacity:0.75;">${date}</span></div>
         </div>
       `;
     });
@@ -303,7 +281,6 @@ document.addEventListener('DOMContentLoaded', () => {
     html += '</div>';
     chartContainer.innerHTML = html;
 
-    // Animate bars
     setTimeout(() => {
       const bars = chartContainer.querySelectorAll('.bar-chart-bar');
       bars.forEach(bar => {
@@ -311,7 +288,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }, 150);
 
-    // Also update overall progress ring
     const overallProgress = document.getElementById('overallProgressRing');
     const overallValue = document.getElementById('overallProgressValue');
 
@@ -321,16 +297,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
       overallValue.textContent = `${avgScore}%`;
 
-      // Calculate stroke dashoffset (circumference = 2 * pi * r = 2 * 3.14 * 54 = 339.29)
       const circumference = 339.29;
       const offset = circumference - (avgScore / 100) * circumference;
 
       overallProgress.style.strokeDashoffset = offset;
 
-      // Change color based on score
-      if (avgScore >= 70) overallProgress.style.stroke = 'var(--accent)';
-      else if (avgScore >= 50) overallProgress.style.stroke = 'var(--warning)';
-      else overallProgress.style.stroke = 'var(--danger)';
+      if (avgScore >= 70) overallProgress.style.stroke = '#10B981';
+      else if (avgScore >= 50) overallProgress.style.stroke = 'var(--primary)';
+      else overallProgress.style.stroke = 'var(--warning)';
     }
   }
 });

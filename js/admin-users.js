@@ -1,5 +1,5 @@
 // ============================================
-// NTC Exam Prep - Admin User Management Logic
+// PREPTRACK - Admin User Management Logic
 // ============================================
 
 document.addEventListener('DOMContentLoaded', async () => {

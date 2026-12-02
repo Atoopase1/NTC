@@ -1,5 +1,5 @@
 /* ============================================
-   NTC Exam Prep - Responsive Styles
+   PREPTRACK - Responsive Styles
    Mobile First: 320px+ → 1440px+
    ============================================ */
 
@@ -127,23 +127,7 @@
   .features-grid p {
     font-size: 11px;
   }
-
-  .footer-grid {
-    grid-template-columns: 1fr;
-    gap: var(--space-xl);
-  }
-
-  .footer-bottom {
-    flex-direction: column;
-    gap: var(--space-md);
-    text-align: center;
-  }
-
-  .footer-bottom-links {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
+
   /* Auth */
   .auth-page {
     flex-direction: column;
@@ -498,22 +482,7 @@
   .pricing-card.featured {
     transform: none;
   }
-
-  .footer-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-xl);
-  }
-
-  .footer-about {
-    grid-column: span 2;
-  }
-
-  .footer-bottom {
-    flex-direction: column;
-    gap: var(--space-md);
-    text-align: center;
-  }
-
+
   /* Auth */
   .auth-right {
     display: none;
@@ -717,11 +686,7 @@
   .pricing-card.featured {
     transform: none;
   }
-
-  .footer-grid {
-    grid-template-columns: 2fr 1fr 1fr;
-  }
-
+
   /* Auth */
   .auth-right {
     display: none;
@@ -823,11 +788,7 @@
   .pricing-card.featured {
     transform: scale(1.03);
   }
-
-  .footer-grid {
-    grid-template-columns: 2fr 1fr 1fr 1fr;
-  }
-
+
   .stats-grid {
     grid-template-columns: repeat(4, 1fr);
   }

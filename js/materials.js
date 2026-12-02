@@ -1163,7 +1163,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'NTC Prep Material',
+          title: 'PrepTrack Material',
           url: url
         });
       } catch (err) {

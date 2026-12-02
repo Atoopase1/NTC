@@ -12,7 +12,7 @@
   
   <!-- CSS -->
   <link rel="stylesheet" href="../css/style.css?v=6">
-  <link rel="stylesheet" href="../css/dashboard.css?v=5">
+  <link rel="stylesheet" href="../css/dashboard.css?v=9">
   <link rel="stylesheet" href="../css/responsive.css">
   
   <!-- Supabase -->
@@ -116,146 +116,89 @@
     </aside>
     
     <!-- Main Content -->
-    <main class="dashboard-main">
-      <div class="welcome-card reveal">
-        <div class="welcome-content">
-          <h2>Welcome back, <span class="user-name">Student</span>! <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M15.5 13.5V14a5.5 5.5 0 0 1-11 0v-4.5a2 2 0 0 1 2-2v0a2 2 0 0 1 2 2v0"/><path d="M22 13.5v1.5a8 8 0 0 1-8 8h-2a8 8 0 0 1-8-8v-3.5"/></svg></h2>
-          <p>You're making great progress. Your next exam is in 14 days. Keep up the good work!</p>
-          <div class="welcome-actions">
-            <a href="exam.html" class="btn btn-secondary">Take a Mock Exam</a>
-            <a href="resources.html" class="btn btn-outline" style="color: white; border-color: rgba(255,255,255,0.3);">Continue Studying</a>
-          </div>
+    <main class="dashboard-main student-dashboard">
+      <!-- Simple Header -->
+      <header class="dash-header">
+        <div>
+          <h1 class="dash-title">Welcome back, <span class="user-name">Student</span></h1>
+          <p class="dash-subtitle">Track your mock exam progress and subject mastery.</p>
         </div>
-        <div class="welcome-visual"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></div>
-      </div>
-      
-      <div class="stats-grid">
-        <div class="stat-card reveal delay-1">
-          <div class="stat-icon primary"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg></div>
-          <div>
-            <div class="stat-label">Exams Taken</div>
-            <div class="stat-value" id="statExamsTaken"><div class="skeleton skeleton-text" style="width: 40px;"></div></div>
-          </div>
-        </div>
-        
-        <div class="stat-card reveal delay-2">
-          <div class="stat-icon accent"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></div>
-          <div>
-            <div class="stat-label">Average Score</div>
-            <div class="stat-value" id="statAvgScore"><div class="skeleton skeleton-text" style="width: 40px;"></div></div>
-            <div class="stat-change positive">&uarr; 4% this week</div>
-          </div>
-        </div>
-        
-        <div class="stat-card reveal delay-3">
-          <div class="stat-icon warning"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
-          <div>
-            <div class="stat-label">Best Subject</div>
-            <div class="stat-value" style="font-size: var(--text-lg);" id="statBestSubject"><div class="skeleton skeleton-text" style="width: 80px;"></div></div>
-          </div>
-        </div>
-        
-        <div class="stat-card reveal delay-4">
-          <div class="stat-icon info"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div>
-          <div>
-            <div class="stat-label">Study Streak</div>
-            <div class="stat-value">5 Days</div>
-            <div class="stat-change positive">Keep it up!</div>
-          </div>
-        </div>
-      </div>
-      
-      <div class="dashboard-grid">
-        <!-- Left Column -->
-        <div class="dashboard-col">
-          <!-- Performance Chart -->
-          <div class="widget reveal delay-2" style="margin-bottom: var(--space-xl);">
-            <div class="widget-header">
-              <h3 class="widget-title">Performance Trend</h3>
-              <a href="#" class="widget-action">View Full Report</a>
-            </div>
-            <div class="widget-body">
-              <div id="performanceChart" class="chart-container">
-                <div class="skeleton skeleton-card"></div>
-              </div>
-            </div>
-          </div>
-          
-          <!-- Subject Mastery was moved to right column -->
-        </div>
-        
-        <!-- Right Column -->
-        <div class="dashboard-col">
-          <!-- Overall Progress Ring -->
-          <div class="widget reveal delay-3" style="margin-bottom: var(--space-xl);">
-            <div class="widget-header">
-              <h3 class="widget-title">Overall Readiness</h3>
-            </div>
-            <div class="widget-body text-center">
-              <div class="ring-chart">
-                <svg>
-                  <circle class="track" cx="60" cy="60" r="54"></circle>
-                  <circle class="fill" id="overallProgressRing" cx="60" cy="60" r="54" style="stroke-dasharray: 339.29; stroke-dashoffset: 339.29;"></circle>
-                </svg>
-                <div class="ring-chart-value" id="overallProgressValue">0%</div>
-              </div>
-              <p style="margin-top: var(--space-md); font-size: var(--text-sm); color: var(--text-light);">
-                Your estimated readiness for the final NTC exam based on your mock results.
-              </p>
-            </div>
-          </div>
-          
-          <!-- Recent Scores -->
-          <div class="widget reveal delay-5" style="margin-bottom: var(--space-xl);">
-            <div class="widget-header">
-              <h3 class="widget-title">Recent Exams</h3>
-              <a href="#" class="widget-action">View All</a>
-            </div>
-            <div class="widget-body no-padding" id="recentScoresContainer">
-              <div style="padding: var(--space-md);">
-                <div class="skeleton skeleton-text"></div>
-                <div class="skeleton skeleton-text" style="margin-top: var(--space-sm);"></div>
-              </div>
-            </div>
-          </div>
-          
-          <!-- Quick Actions -->
-          <div class="quick-actions reveal delay-6">
-            <a href="exam.html" class="quick-action-btn">
-              <span class="quick-action-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg></span>
-              New Exam
-            </a>
-            <a href="resources.html" class="quick-action-btn">
-              <span class="quick-action-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
-              Study Notes
-            </a>
-          </div>
+        <a href="exam.html?setup=1" class="btn btn-primary dash-cta">Take Mock Exam</a>
+      </header>
 
-          <!-- Subject Overview (moved below Study Notes) -->
-          <div class="widget reveal delay-7" style="margin-top: var(--space-xl);">
-            <div class="widget-header">
-              <h3 class="widget-title">Subject Mastery</h3>
-              <a href="#" class="widget-action">Practice Weak Areas</a>
+      <!-- 3 Clean KPI Cards -->
+      <section class="dash-kpis" aria-label="Summary metrics">
+        <div class="dash-kpi-card">
+          <span class="dash-kpi-label">Exams Taken</span>
+          <div class="dash-kpi-value" id="statExamsTaken"><span class="skeleton skeleton-text" style="width: 32px;"></span></div>
+        </div>
+
+        <div class="dash-kpi-card dash-kpi-avg">
+          <div>
+            <span class="dash-kpi-label">Average Score</span>
+            <div class="dash-kpi-value" id="statAvgScore"><span class="skeleton skeleton-text" style="width: 36px;"></span></div>
+          </div>
+          <div class="ring-chart dash-mini-ring" title="Overall average">
+            <svg viewBox="0 0 120 120">
+              <circle class="track" cx="60" cy="60" r="54"></circle>
+              <circle class="fill" id="overallProgressRing" cx="60" cy="60" r="54" style="stroke-dasharray: 339.29; stroke-dashoffset: 339.29;"></circle>
+            </svg>
+            <div class="ring-chart-value" id="overallProgressValue">0%</div>
+          </div>
+        </div>
+
+        <div class="dash-kpi-card">
+          <span class="dash-kpi-label">Best Subject</span>
+          <div class="dash-kpi-value dash-kpi-subject" id="statBestSubject"><span class="skeleton skeleton-text" style="width: 72px;"></span></div>
+        </div>
+      </section>
+
+      <!-- Clean 2-Column Grid -->
+      <div class="dash-grid">
+        <div class="widget dash-card dash-card-chart">
+          <div class="widget-header">
+            <h3 class="widget-title">Performance Trend</h3>
+          </div>
+          <div class="widget-body">
+            <div id="performanceChart" class="chart-container">
+              <div class="skeleton skeleton-card" style="height: 140px;"></div>
             </div>
-            <div class="widget-body" id="subjectOverviewContainer">
-              <div class="subject-overview-grid">
-                <div class="skeleton skeleton-card" style="height: 60px;"></div>
-                <div class="skeleton skeleton-card" style="height: 60px;"></div>
-                <div class="skeleton skeleton-card" style="height: 60px;"></div>
-                <div class="skeleton skeleton-card" style="height: 60px;"></div>
-              </div>
+          </div>
+        </div>
+
+        <div class="widget dash-card dash-card-recent">
+          <div class="widget-header">
+            <h3 class="widget-title">Recent Exams</h3>
+            <a href="exam.html" class="widget-action">View all</a>
+          </div>
+          <div class="widget-body no-padding" id="recentScoresContainer">
+            <div style="padding: 14px;">
+              <div class="skeleton skeleton-text"></div>
+              <div class="skeleton skeleton-text" style="margin-top: 8px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="widget dash-card dash-card-subjects">
+          <div class="widget-header">
+            <h3 class="widget-title">Subject Mastery</h3>
+            <a href="courses.html" class="widget-action">Select courses</a>
+          </div>
+          <div class="widget-body" id="subjectOverviewContainer">
+            <div class="subject-overview-grid">
+              <div class="skeleton skeleton-card" style="height: 48px;"></div>
+              <div class="skeleton skeleton-card" style="height: 48px;"></div>
             </div>
           </div>
         </div>
       </div>
-      
     </main>
   </div>
 
   <script src="../js/supabase.js?v=4"></script>
   <script src="../js/app.js?v=6"></script>
   <script src="../js/auth.js?v=12"></script>
-  <script src="../js/dashboard.js?v=2"></script>
+  <script src="../js/dashboard.js?v=6"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -264,19 +207,6 @@
           .catch(err => console.warn('[PrepTrack] SW registration failed:', err));
       });
     }
-
-          // Profile Dropdown
-      const btn  = document.getElementById('userProfileBtn');
-      const menu = document.getElementById('userDropdownMenu');
-      if (!btn || !menu) return;
-
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        menu.classList.toggle('open');
-      });
-      menu.addEventListener('click', (e) => e.stopPropagation());
-      document.addEventListener('click', () => menu.classList.remove('open'));
-    });
   </script></body>
 </html>
 

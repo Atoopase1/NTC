@@ -1,5 +1,5 @@
 -- ============================================================
--- NTC Exam Prep — Migration v2
+-- PREPTRACK — Migration v2
 -- Run this in Supabase SQL Editor (Dashboard → SQL Editor)
 -- Safe to run multiple times.
 -- ============================================================
