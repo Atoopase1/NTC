@@ -165,6 +165,8 @@
 
     const payload = {
       ...submissionData,
+      full_name: String(submissionData.full_name || '').trim(),
+      index_number: String(submissionData.index_number || '').trim(),
       user_id: user.id
     };
 
@@ -186,7 +188,7 @@
 
     const { data, error } = await client
       .from('attendance_submissions')
-      .select('id, submitted_at, verification_status')
+      .select('id, submitted_at, verification_status, index_number, full_name')
       .eq('session_id', sessionId)
       .eq('user_id', userId)
       .maybeSingle();

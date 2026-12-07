@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Past Questions | PrepTrack</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- CSS -->
+  <link rel="stylesheet" href="../css/style.css?v=7">
+  <link rel="stylesheet" href="../css/dashboard.css?v=11">
+  <link rel="stylesheet" href="../css/responsive.css">
+  <link rel="stylesheet" href="../css/materials.css?v=7">
+  
+  <!-- Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- PDF.js for rendering PDF previews and viewers -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Panzoom for image pinch-to-zoom -->
+  <script src="https://cdn.jsdelivr.net/npm/@panzoom/panzoom@4.5.0/dist/panzoom.min.js"></script>
+
+  <!-- PWA -->
+  <link rel="manifest" href="../manifest.json">
+  <link rel="icon" type="image/png" href="../icons/logo.PNG">
+  <meta name="theme-color" content="#3B8526">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PrepTrack">
+  <link rel="apple-touch-icon" href="../icons/logo.PNG">
+</head>
+<body>
+  
+  <!-- Navigation -->
+  <nav class="navbar">
+    <div class="container" style="max-width: 100%;">
+      <div style="display: flex; align-items: center; gap: var(--space-md);">
+        <button class="sidebar-toggle-btn" id="sidebarToggle" aria-label="Toggle Sidebar">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+        
+        <a href="dashboard.html" class="navbar-brand">
+          <div class="brand-icon"><img src="../icons/logo.PNG" alt="PrepTrack Logo"></div>
+          <span>PrepTrack</span>
+        </a>
+      </div>
+      
+      <div class="navbar-actions">
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle Dark Mode"></button>
+        <div class="user-dropdown">
+          <div class="user-dropdown-toggle">
+            <div class="avatar avatar-sm user-avatar-initials">U</div>
+            <span class="user-name">User Name</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="dashboard-layout">
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+    
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-nav">
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Menu</div>
+          <a href="dashboard.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg></span>
+            Dashboard
+          </a>
+          <a href="exam.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg></span>
+            Mock Exams
+          </a>
+          <a href="resources.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
+            Study Resources
+          </a>
+          <a href="past-questions.html" class="sidebar-link active">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9.09 12a2.5 2.5 0 0 1 4.86.83c0 1.67-2.5 2.5-2.5 2.5"/><line x1="12" y1="19" x2="12.01" y2="19"/></svg></span>
+            Past Questions
+            <span class="sidebar-badge">New</span>
+          </a>
+          <a href="courses.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
+            My Courses
+          </a>
+          <a href="attendance.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            Attendance
+          </a>
+          <a href="campus-tour.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
+            Campus Map
+          </a>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Campus &amp; Support</div>
+          <a href="https://geniusmarket.online" target="_blank" rel="noopener" class="sidebar-partner-link" title="Buy or order anything on campus">
+            <img src="../assets/gm.jpeg" alt="Genius Market" class="sidebar-partner-logo">
+            <div class="sidebar-partner-meta">
+              <strong>Genius Market</strong>
+              <span>Buy &amp; order on campus</span>
+            </div>
+          </a>
+          <a href="https://technoidfix.online" target="_blank" rel="noopener" class="sidebar-partner-link" title="Engineering support, project ideas & fabrication">
+            <img src="../assets/technoidfix.jpeg" alt="TechnoidFix" class="sidebar-partner-logo">
+            <div class="sidebar-partner-meta">
+              <strong>TechnoidFix</strong>
+              <span>Engineering &amp; fabrication</span>
+            </div>
+          </a>
+        </div>
+      </div>
+    </aside>
+    
+    <!-- Main Content -->
+    <main class="dashboard-main" data-materials-mode="past-questions" style="padding-bottom: 80px;">
+      
+      <!-- Past Questions Header & Filters -->
+      <div class="materials-header">
+        <div style="display:flex; align-items:center; gap:var(--space-md); flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:var(--space-md);">
+            <div style="font-size:32px; color:var(--primary);"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9.09 12a2.5 2.5 0 0 1 4.86.83c0 1.67-2.5 2.5-2.5 2.5"/><line x1="12" y1="19" x2="12.01" y2="19"/></svg></div>
+            <h1 style="font-size:var(--text-2xl); font-weight:800; margin:0;">Past Questions</h1>
+          </div>
+          <select id="subjectFilter" class="materials-subject-select" aria-label="Filter by subject">
+            <option value="all">All Subjects</option>
+          </select>
+          <select id="yearFilter" class="materials-subject-select" aria-label="Filter by year">
+            <option value="all">All Years</option>
+          </select>
+        </div>
+        
+        <div class="materials-search">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="text" id="searchMaterials" placeholder="Search past questions, years, subjects...">
+        </div>
+      </div>
+
+      <div class="materials-filters" style="margin-bottom: var(--space-xl);">
+        <button class="filter-btn active" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="pdfs">PDFs</button>
+        <button class="filter-btn" data-filter="images">Images</button>
+        <button class="filter-btn" data-filter="videos">Videos</button>
+        <button class="filter-btn" data-filter="text">Text</button>
+        <button class="filter-btn" data-filter="saved">Saved</button>
+      </div>
+
+      <!-- Past Questions Grid -->
+      <div class="materials-grid" id="materialsGrid">
+        <!-- Generated dynamically via js/materials.js -->
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Viewer Modals -->
+  
+  <!-- Image Viewer Modal -->
+  <div class="viewer-modal image-viewer" id="modalImage">
+    <div class="iv-image-panel" id="ivImagePanel">
+      <button class="viewer-btn image-viewer-download" id="imageDownloadBtn" title="Download Image" onclick="if(this.dataset.url) window.downloadMedia(this.dataset.url, document.getElementById('imageViewerTitle').textContent)"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button>
+      <button class="viewer-btn close-modal image-viewer-close" title="Close"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+      <div class="image-count-badge" id="imageCountBadge" style="display:none;">1 / 1</div>
+      <button class="image-nav-btn image-nav-prev" id="imageNavPrev" style="display:none;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+      </button>
+      <img id="viewerImg" class="image-viewer-img" src="" alt="Fullscreen image">
+      <button class="iv-zoom-btn" id="ivZoomBtn" title="Zoom image" aria-label="Zoom image">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+      </button>
+      <button class="iv-zoom-reset-btn" id="ivZoomResetBtn" title="Reset zoom" aria-label="Reset zoom" style="display:none;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+      </button>
+      <button class="image-nav-btn image-nav-next" id="imageNavNext" style="display:none;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+      </button>
+    </div>
+    <div class="iv-details-panel" id="imageViewerScroll">
+      <div class="iv-panel-header">
+        <div class="iv-drag-handle" id="ivDragHandle"></div>
+        <button class="iv-font-settings-btn" id="ivFontSettingsBtn" title="Font size" aria-label="Adjust font size">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path><path d="M4.93 4.93a10 10 0 0 0 0 14.14"></path></svg>
+        </button>
+      </div>
+      <div class="iv-font-controls" id="ivFontControls" style="display:none;">
+        <button class="iv-font-btn" id="ivFontDecrease" aria-label="Decrease font size">A<span>-</span></button>
+        <span class="iv-font-label" id="ivFontLabel">16px</span>
+        <button class="iv-font-btn iv-font-btn-large" id="ivFontIncrease" aria-label="Increase font size">A<span>+</span></button>
+      </div>
+      <div class="image-viewer-details" id="imageViewerDetails">
+        <h3 id="imageViewerTitle" class="image-viewer-title"></h3>
+        <p id="imageViewerDesc" class="image-viewer-desc"></p>
+        <div id="imageViewerReadMore" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDF Reader Modal -->
+  <div class="viewer-modal" id="modalPdf">
+    <div class="viewer-header">
+      <div class="viewer-title" id="modalPdfTitle">PDF Reader</div>
+      <div class="viewer-actions">
+        <button class="viewer-btn" id="pdfDownloadBtn" title="Download PDF" onclick="if(this.dataset.url) window.downloadMedia(this.dataset.url, document.getElementById('modalPdfTitle').textContent)">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        </button>
+        <button class="viewer-btn close-modal" title="Close"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+      </div>
+    </div>
+    <div class="pdf-viewer-body" id="pdfContainer">
+      <!-- Canvas rendered here -->
+    </div>
+  </div>
+
+  <!-- Text Reader Modal -->
+  <div class="viewer-modal" id="modalText">
+    <div class="viewer-header">
+      <div class="viewer-title" id="modalTextTitle">Past Question</div>
+      <div class="viewer-actions">
+        <button class="viewer-btn" id="trDownloadBtn" title="Download Material" style="display:none;" onclick="if(this.dataset.url) window.downloadMedia(this.dataset.url, this.dataset.title || document.getElementById('trTitle').textContent)">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        </button>
+        <button class="viewer-btn" id="trFontSettingsBtn" title="Font size" aria-label="Adjust font size">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path><path d="M4.93 4.93a10 10 0 0 0 0 14.14"></path></svg>
+        </button>
+        <button class="viewer-btn close-modal"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+      </div>
+    </div>
+    <div class="text-reader-body">
+      <div class="iv-font-controls" id="trFontControls" style="display:none; justify-content:center; background:var(--bg-card); padding:10px; border-bottom:1px solid var(--border-color);">
+        <button class="iv-font-btn" id="trFontDecrease" aria-label="Decrease font size">A<span>-</span></button>
+        <span class="iv-font-label" id="trFontLabel">16px</span>
+        <button class="iv-font-btn iv-font-btn-large" id="trFontIncrease" aria-label="Increase font size">A<span>+</span></button>
+      </div>
+      <div class="text-reader-content">
+        <h1 id="trTitle">Title</h1>
+        <div class="meta">
+          <span id="trSubject">Subject</span>
+          <span id="trTime">0 min read</span>
+        </div>
+        <div class="body-text" id="trBody"></div>
+        <div id="trReadMoreBtn" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Video Viewer Modal -->
+  <div id="modalVideo" class="viewer-modal video-viewer-modal" role="dialog" aria-modal="true">
+    <div class="video-modal-backdrop close-modal" data-modal="modalVideo"></div>
+    <div class="video-modal-container">
+      <div class="video-modal-header">
+        <h3 class="video-modal-title" id="videoModalTitle">Video</h3>
+        <div class="video-modal-actions">
+          <a href="#" class="btn btn-sm video-yt-btn" id="videoYtLink" target="_blank" rel="noopener noreferrer" style="display:none;align-items:center;gap:6px;text-decoration:none;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            Open on YouTube
+          </a>
+          <button class="video-close-btn close-modal" aria-label="Close video">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="video-player-wrap">
+        <div class="video-loading-indicator" id="videoLoadingIndicator">
+          <div class="video-spinner"></div>
+          <p>Loading video...</p>
+        </div>
+        <div class="video-error-state" id="videoErrorState" style="display:none;">
+          <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <p id="videoErrorMsg">This video cannot be played here.</p>
+          <a href="#" id="videoErrorLink" target="_blank" rel="noopener" class="btn btn-primary" style="display:none;margin-top:12px;">Open Video</a>
+        </div>
+        <div id="videoPlayerContainer" class="video-player-container"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="../js/supabase.js?v=5"></script>
+  <script src="../js/app.js?v=6"></script>
+  <script src="../js/auth.js?v=13"></script>
+  <script src="../js/materials.js?v=12"></script>
+  
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+          .then(reg => {
+            reg.update();
+          })
+          .catch(err => console.warn('[PrepTrack] SW registration failed:', err));
+      });
+    }
+  </script>
+  <script src="../js/campus-map-tab.js?v=2"></script>
+</body>
+</html>

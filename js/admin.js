@@ -43,10 +43,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch(e) { console.warn('Admin verification error:', e); }
   })();
   // ─── Admin Tabs ─────────────────────────────────────────────────────────────
+  const mainEl = document.querySelector('main.dashboard-main');
+  const isPastQuestions = !!(mainEl && mainEl.dataset.adminMode === 'past-questions');
+  const itemLabel = isPastQuestions ? 'Past Question' : 'Lesson';
+  const itemLabelLower = isPastQuestions ? 'past question' : 'lesson';
+  const itemLabelPlural = isPastQuestions ? 'past questions' : 'lessons';
+
   const adminTabs = document.querySelectorAll('.admin-tab');
   const tabContents = document.querySelectorAll('.tab-content');
   let editingLessonId = null;
   let editingLessonMediaUrl = null;
+  let editingLessonStorage = null;
 
   adminTabs.forEach(btn => {
     btn.addEventListener('click', () => {
@@ -162,24 +169,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // ─── Lessons Table ────────────────────────────────────────────────────────────
+  // ─── Lessons / Past Questions Table ───────────────────────────────────────────
   const loadLessons = async () => {
     const tbody = document.getElementById('lessonsTableBody');
     if (!tbody) return;
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-light);">Loading...</td></tr>';
-    const { data, error } = await window.supaDB.getLessons();
+    const colSpan = isPastQuestions ? 6 : 5;
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align:center;color:var(--text-light);">Loading...</td></tr>`;
+    const fetcher = isPastQuestions ? window.supaDB.getPastQuestions : window.supaDB.getLessons;
+    const { data, error } = await fetcher();
     if (error || !data) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--danger);">Failed to load lessons.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align:center;color:var(--danger);">Failed to load ${itemLabelPlural}.</td></tr>`;
       return;
     }
     if (!data.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-light);">No lessons published yet.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align:center;color:var(--text-light);">No ${itemLabelPlural} published yet.</td></tr>`;
       return;
     }
     tbody.innerHTML = data.map(l => {
       let type = l.media_type || 'text';
       if (type === 'text' && l.media_url && l.media_url.match(/\.(jpeg|jpg|gif|png|webp|svg|bmp)(\?.*)?$/i)) {
         type = 'image';
+      } else if (type === 'text' && l.media_url && l.media_url.match(/\.pdf(\?.*)?$/i)) {
+        type = 'pdf';
       }
       
       const badgeClass = type === 'video' ? 'badge-video' : type === 'pdf' ? 'badge-pdf' : type === 'image' ? 'badge-image' : type === 'audio' ? 'badge-audio' : type === 'file' ? 'badge-doc' : 'badge-text';
@@ -189,6 +200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <tr>
           <td><strong>${l.subject || '—'}</strong></td>
           <td>${l.title || l.subtopic || '—'}</td>
+          ${isPastQuestions ? `<td>${l.year || '—'}</td>` : ''}
           <td><span class="badge-type ${badgeClass}">${badgeLabel}</span></td>
           <td>${date}</td>
           <td>
@@ -214,13 +226,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         editingLessonId = id;
         editingLessonMediaUrl = lesson.media_url || null;
+        editingLessonStorage = lesson._storage || null;
 
         // Populate form
         const topicSelect = document.getElementById('lessonTopic');
         if (topicSelect.querySelector(`option[value="${lesson.subject}"]`)) {
           topicSelect.value = lesson.subject;
         }
-        const formType = (lesson.media_type === 'video' || lesson.media_type === 'pdf' || lesson.media_type === 'image' || lesson.media_type === 'audio' || lesson.media_type === 'file') ? 'file' : lesson.media_type === 'link' ? 'link' : 'text';
+        const pqYearInput = document.getElementById('pqYear');
+        if (pqYearInput) pqYearInput.value = lesson.year || '';
+
+        const formType = (lesson.media_type === 'video' || lesson.media_type === 'pdf' || lesson.media_type === 'image' || lesson.media_type === 'audio' || lesson.media_type === 'file' || (lesson.media_url && lesson.media_url.match(/\.(jpeg|jpg|gif|png|webp|svg|bmp|pdf)(\?.*)?$/i))) ? 'file' : lesson.media_type === 'link' ? 'link' : 'text';
 
         document.getElementById('lessonSubtopic').value = lesson.title || '';
         
@@ -251,7 +267,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const btnSubmit = document.getElementById('publishBtn');
-        btnSubmit.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg> Update Lesson`;
+        btnSubmit.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg> Update ${itemLabel}`;
 
         document.querySelector('[data-tab="add-lesson"]')?.click();
       });
@@ -259,12 +275,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     tbody.querySelectorAll('.btn-icon.delete').forEach(btn => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Delete this lesson?')) return;
+        if (!confirm(`Delete this ${itemLabelLower}?`)) return;
         const id = btn.getAttribute('data-id');
+        const rowItem = data.find(l => l.id == id);
         btn.disabled = true;
-        const { error } = await window.supaDB.deleteLesson(id);
-        if (error) alert('Failed: ' + error.message);
-        else loadLessons();
+        const deleter = isPastQuestions ? window.supaDB.deletePastQuestion : window.supaDB.deleteLesson;
+        const { error } = await deleter(id, rowItem && rowItem._storage);
+        if (error) {
+          alert('Failed: ' + error.message);
+          btn.disabled = false;
+        } else {
+          loadLessons();
+        }
       });
     });
   };
@@ -367,6 +389,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const originalHTML = btn.innerHTML;
       const subject = document.getElementById('lessonTopic').value;
       const title = document.getElementById('lessonSubtopic').value.trim();
+      const year = document.getElementById('pqYear')?.value.trim() || '';
       const description = document.getElementById('lessonDescription')?.value.trim() || '';
       const typeRadio = document.querySelector('input[name="lessonType"]:checked');
       const materialType = typeRadio ? typeRadio.value : 'file';
@@ -399,7 +422,8 @@ document.addEventListener('DOMContentLoaded', async () => {
               if (pctEl) pctEl.textContent = Math.round(fakeProgress) + '%';
             }, 300);
 
-            const { url, error: uploadError } = await window.supaDB.uploadLessonFile(selectedFile, subject);
+            const uploader = isPastQuestions ? window.supaDB.uploadPastQuestionFile : window.supaDB.uploadLessonFile;
+            const { url, error: uploadError } = await uploader(selectedFile, subject);
 
             clearInterval(progressInterval);
             if (barEl) barEl.style.width = '100%';
@@ -433,13 +457,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         if (editingLessonId) {
-          const { error } = await window.supaDB.updateLesson(editingLessonId, { subject, title, description, media_url, media_type, content });
+          const updater = isPastQuestions ? window.supaDB.updatePastQuestion : window.supaDB.updateLesson;
+          const { error } = await updater(editingLessonId, { subject, title, year, description, media_url, media_type, content }, editingLessonStorage);
           if (error) throw error;
-          window.showToast('Lesson updated successfully!', 'success');
+          window.showToast(`${itemLabel} updated successfully!`, 'success');
         } else {
-          const { error } = await window.supaDB.createLesson({ subject, title, description, media_url, media_type, content });
+          const creator = isPastQuestions ? window.supaDB.createPastQuestion : window.supaDB.createLesson;
+          const { error } = await creator({ subject, title, year, description, media_url, media_type, content });
           if (error) throw error;
-          window.showToast('Lesson published successfully!', 'success');
+          window.showToast(`${itemLabel} published successfully!`, 'success');
         }
 
         window.resetLessonForm();
@@ -463,8 +489,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     addLessonForm && addLessonForm.reset();
     editingLessonId = null;
     editingLessonMediaUrl = null;
+    editingLessonStorage = null;
     const btnSubmit = document.getElementById('publishBtn');
-    if (btnSubmit) btnSubmit.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Publish Lesson`;
+    if (btnSubmit) btnSubmit.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Publish ${itemLabel}`;
     
     selectedFile = null;
     if (fileInput) fileInput.value = '';
@@ -487,4 +514,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ─── Init ─────────────────────────────────────────────────────────────────────
   await loadSubjects();
   await loadLessons();
+
+  const editParam = new URLSearchParams(window.location.search).get('edit');
+  if (editParam) {
+    const editBtn = document.querySelector(`.btn-icon.edit-lesson[data-id="${CSS.escape(editParam)}"]`);
+    if (editBtn) editBtn.click();
+  }
 });

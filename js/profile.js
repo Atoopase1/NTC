@@ -67,7 +67,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     // ── Stats ───────────────────────────────────────────────────────
-    document.getElementById('profileExamsCount').textContent = history.length;
+    const examsEl = document.getElementById('profileExamsCount');
+    if (examsEl) examsEl.textContent = history.length;
     
     if (history.length > 0) {
       const avgScore = Math.round(

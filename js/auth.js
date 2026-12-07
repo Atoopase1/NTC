@@ -217,6 +217,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.location.pathname.includes('profile') ||
     window.location.pathname.includes('leaderboard') ||
     window.location.pathname.includes('resources') ||
+    window.location.pathname.includes('past-questions') ||
     window.location.pathname.includes('courses') ||
     window.location.pathname.includes('attendance') ||
     window.location.pathname.includes('admin');

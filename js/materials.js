@@ -8,9 +8,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   const searchInput = document.getElementById('searchMaterials');
   const filterBtns = document.querySelectorAll('.filter-btn');
   const subjectFilter = document.getElementById('subjectFilter');
+  const yearFilter = document.getElementById('yearFilter');
+  const mainEl = document.querySelector('main.dashboard-main');
+  const isPastQuestions = !!(mainEl && mainEl.dataset.materialsMode === 'past-questions');
+  const SAVED_STORAGE_KEY = isPastQuestions ? 'preptrack_saved_past_questions' : 'preptrack_saved_materials';
   
   let allMaterials = [];
-  let savedIds = JSON.parse(localStorage.getItem('preptrack_saved_materials') || '[]');
+  let savedIds = JSON.parse(localStorage.getItem(SAVED_STORAGE_KEY) || '[]');
   
   // Social State
   let allLikes = [];
@@ -82,12 +86,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     `).join('');
 
     try {
-      if (window.supaDB && window.supaDB.getLessons) {
+      const loaderFn = isPastQuestions ? window.supaDB && window.supaDB.getPastQuestions : window.supaDB && window.supaDB.getLessons;
+      if (window.supaDB && loaderFn) {
         // Fetch current user
         if (window.supaAuth && window.supaAuth.getCurrentUser) {
           currentUser = await window.supaAuth.getCurrentUser();
           currentUserId = currentUser ? currentUser.id : null;
-          isAdmin = currentUser && currentUser.email === 'atoopase@gmail.com';
+          const permName = isPastQuestions ? 'manage_past_questions' : 'manage_lessons';
+          isAdmin = !!(currentUser && (
+            currentUser.email === 'atoopase@gmail.com' ||
+            (localStorage.getItem('preptrack_is_admin') === 'true' && window.hasAdminPermission && window.hasAdminPermission(permName))
+          ));
         }
         
         // Fetch profiles (fail silently)
@@ -101,33 +110,36 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         } catch(e) { console.warn('Profiles fetch failed:', e); }
         
-        // Fetch lessons first (critical)
-        const res = await window.supaDB.getLessons();
+        // Fetch materials first (critical)
+        const res = await loaderFn();
         allMaterials = res.data || [];
         
         // Fetch social data (fail silently if tables not yet created)
         try {
-          if (window.supaDB.getAllLessonLikes) {
-            const likesRes = await window.supaDB.getAllLessonLikes();
+          const likesLoader = isPastQuestions ? window.supaDB.getAllPastQuestionLikes : window.supaDB.getAllLessonLikes;
+          if (likesLoader) {
+            const likesRes = await likesLoader();
             allLikes = likesRes.data || [];
           }
         } catch(e) { console.warn('Likes table not ready yet:', e.message); allLikes = []; }
         
         try {
-          if (window.supaDB.getAllLessonComments) {
-            const commentsRes = await window.supaDB.getAllLessonComments();
+          const commentsLoader = isPastQuestions ? window.supaDB.getAllPastQuestionComments : window.supaDB.getAllLessonComments;
+          if (commentsLoader) {
+            const commentsRes = await commentsLoader();
             allComments = commentsRes.data || [];
           }
         } catch(e) { console.warn('Comments table not ready yet:', e.message); allComments = []; }
         
         populateSubjectFilter(allMaterials);
+        populateYearFilter(allMaterials);
         renderGrid(allMaterials);
       } else {
         throw new Error('Supabase DB not initialized');
       }
     } catch (e) {
       console.error(e);
-      materialsGrid.innerHTML = `<div class="empty-state"><p>Failed to load materials.</p></div>`;
+      materialsGrid.innerHTML = `<div class="empty-state"><p>Failed to load ${isPastQuestions ? 'past questions' : 'materials'}.</p></div>`;
     }
   }
 
@@ -147,6 +159,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       option.value = subject;
       option.textContent = subject;
       subjectFilter.appendChild(option);
+    });
+  }
+
+  function populateYearFilter(materials) {
+    if (!yearFilter) return;
+    const years = new Set();
+    materials.forEach(m => {
+      if (m.year) {
+        years.add(String(m.year).trim());
+      }
+    });
+
+    yearFilter.innerHTML = '<option value="all">All Years</option>';
+    Array.from(years).sort((a, b) => b.localeCompare(a)).forEach(yr => {
+      const option = document.createElement('option');
+      option.value = yr;
+      option.textContent = yr;
+      yearFilter.appendChild(option);
     });
   }
 
@@ -178,7 +208,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderGrid(items) {
     if (items.length === 0) {
-      materialsGrid.innerHTML = `<div class="empty-state"><p>No materials found.</p></div>`;
+      materialsGrid.innerHTML = `<div class="empty-state"><p>No ${isPastQuestions ? 'past questions' : 'materials'} found.</p></div>`;
       return;
     }
 
@@ -195,12 +225,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       let cardHtml = '';
       let type = (item.media_type || 'text').toLowerCase();
       
-      // Auto-detect images stored as text in DB
+      // Auto-detect images or PDFs stored as text in DB
       if (type === 'text' && item.media_url) {
         if (item.media_url.match(/\.(jpeg|jpg|gif|png|webp|svg|bmp)(\?.*)?$/i)) {
           type = 'image';
+        } else if (item.media_url.match(/\.pdf(\?.*)?$/i)) {
+          type = 'pdf';
         }
       }
+      const yearBadgeHtml = item.year ? `<span class="mat-meta-item" style="background:var(--primary-ghost);color:var(--primary);padding:2px 8px;border-radius:99px;font-weight:700;">${item.year}</span>` : '';
       
       // Bookmark button HTML
       const btnHtml = `<button class="mat-bookmark ${bookmarkClass}" data-id="${item.id}" onclick="event.stopPropagation(); toggleSave('${item.id}')">${bookmarkIcon}</button>`;
@@ -260,6 +293,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
             <div class="post-content-wrapper">
               <h3 class="post-title">${item.title || item.subtopic}</h3>
+              ${(item.subject || item.year) ? `<div class="mat-meta-row" style="margin-bottom:6px;">${item.subject ? `<span class="mat-meta-item">${item.subject}</span>` : ''}${yearBadgeHtml}</div>` : ''}
               ${caption ? `
               <div class="post-caption-row">
                 <span class="post-caption-text" id="caption-${item.id}">${caption}</span>
@@ -317,6 +351,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <div class="mat-meta-row">
                 <span class="mat-meta-item"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg> PDF</span>
                 <span class="mat-meta-item page-count-span">...</span>
+                ${yearBadgeHtml}
               </div>
               ${actionsHtml}
             </div>
@@ -341,6 +376,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                   <span>${readTime}</span>
                   <span>•</span>
                   <span>${item.subject || 'General'}</span>
+                  ${yearBadgeHtml}
                 </div>
               </div>
               ${actionsHtml}
@@ -915,8 +951,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     
     document.getElementById('modalTextTitle').textContent = item.title || item.subtopic;
     document.getElementById('trTitle').textContent = item.title || item.subtopic;
-    document.getElementById('trSubject').textContent = item.subject || 'Resource';
+    document.getElementById('trSubject').textContent = [item.subject || 'Resource', item.year].filter(Boolean).join(' • ');
     
+    const trDownloadBtn = document.getElementById('trDownloadBtn');
+    if (trDownloadBtn) {
+      if (item.media_url) {
+        trDownloadBtn.style.display = 'inline-flex';
+        trDownloadBtn.dataset.url = item.media_url;
+        trDownloadBtn.dataset.title = item.title || item.subtopic || 'material';
+      } else {
+        trDownloadBtn.style.display = 'none';
+      }
+    }
+
     const content = item.content || item.description || '';
     document.getElementById('trTime').textContent = estimateReadTime(getWordCount(content));
     setupChunkedText(content, document.getElementById('trBody'), document.getElementById('trReadMoreBtn'));
@@ -925,7 +972,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   let currentPdfDoc = null;
-  let currentPdfPage = 1;
+  let currentPdfRenderToken = 0;
   
   window.openPdf = async (url, title) => {
     document.getElementById('modalPdfTitle').textContent = title || 'PDF Document';
@@ -935,34 +982,42 @@ document.addEventListener('DOMContentLoaded', async () => {
     
     const container = document.getElementById('pdfContainer');
     container.innerHTML = '<div class="spinner spinner-lg" style="margin: 50px auto;"></div>';
+    const token = ++currentPdfRenderToken;
     
     try {
       if (!window.pdfjsLib) throw new Error("PDF Library not loaded");
       currentPdfDoc = await pdfjsLib.getDocument(url).promise;
-      renderPdfPage(1);
+      if (token !== currentPdfRenderToken) return;
+      container.innerHTML = '';
+      for (let pageNum = 1; pageNum <= currentPdfDoc.numPages; pageNum++) {
+        if (token !== currentPdfRenderToken) return;
+        await renderPdfPage(pageNum, container);
+      }
     } catch (e) {
       container.innerHTML = `<p style="color:var(--danger)">Failed to load PDF. <a href="${url}" target="_blank" style="text-decoration:underline;">Click here to download</a>.</p>`;
     }
   };
 
-  async function renderPdfPage(num) {
+  async function renderPdfPage(num, container) {
     if (!currentPdfDoc) return;
-    const container = document.getElementById('pdfContainer');
+    const target = container || document.getElementById('pdfContainer');
     
     const page = await currentPdfDoc.getPage(num);
     const viewport = page.getViewport({scale: 1.5}); // Large readable scale
     
+    const wrapper = document.createElement('div');
+    wrapper.className = 'pdf-page-container';
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     canvas.height = viewport.height;
     canvas.width = viewport.width;
     canvas.style.maxWidth = '100%';
     canvas.style.height = 'auto';
+    canvas.style.display = 'block';
     
     await page.render({ canvasContext: ctx, viewport: viewport }).promise;
-    
-    container.innerHTML = '';
-    container.appendChild(canvas);
+    wrapper.appendChild(canvas);
+    target.appendChild(wrapper);
   }
 
   window.toggleSave = (id) => {
@@ -972,7 +1027,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       savedIds.push(id);
     }
-    localStorage.setItem('preptrack_saved_materials', JSON.stringify(savedIds));
+    localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(savedIds));
     applyFilters(); // Re-render to update bookmark icons
   };
   // --- Social Interactions --- //
@@ -1015,8 +1070,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     
     // Server update
-    if (window.supaDB && window.supaDB.toggleLessonLike) {
-      const res = await window.supaDB.toggleLessonLike(postId, currentUserId);
+    const item = allMaterials.find(m => m.id === postId);
+    const toggleLikeFn = isPastQuestions ? window.supaDB && window.supaDB.togglePastQuestionLike : window.supaDB && window.supaDB.toggleLessonLike;
+    if (window.supaDB && toggleLikeFn) {
+      const res = await toggleLikeFn(postId, currentUserId, item && item._storage);
       if (res.error) {
         window.showToast('Failed to save like.', 'error');
         // Revert UI on failure
@@ -1032,8 +1089,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       section.style.display = 'block';
       // Always fetch fresh comments when opening
       try {
-        if (window.supaDB && window.supaDB.getLessonComments) {
-          const { data } = await window.supaDB.getLessonComments(postId);
+        const item = allMaterials.find(m => m.id === postId);
+        const commentsFn = isPastQuestions ? window.supaDB && window.supaDB.getPastQuestionComments : window.supaDB && window.supaDB.getLessonComments;
+        if (window.supaDB && commentsFn) {
+          const { data } = await commentsFn(postId, item && item._storage);
           if (data) {
             // Merge these fresh comments into global state (replace for this post)
             allComments = allComments.filter(c => c.lesson_id !== postId).concat(data);
@@ -1124,8 +1183,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     input.value = '';
     input.disabled = true;
     
-    if (window.supaDB && window.supaDB.addLessonComment) {
-      const { data, error } = await window.supaDB.addLessonComment(postId, currentUserId, content, parentId);
+    const item = allMaterials.find(m => m.id === postId);
+    const addCommentFn = isPastQuestions ? window.supaDB && window.supaDB.addPastQuestionComment : window.supaDB && window.supaDB.addLessonComment;
+    if (window.supaDB && addCommentFn) {
+      const { data, error } = await addCommentFn(postId, currentUserId, content, parentId, item && item._storage);
       if (error) {
         window.showToast('Failed to post comment.', 'error');
       } else if (data) {
@@ -1146,6 +1207,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!isAdmin) return;
     if (!confirm('Delete this comment?')) return;
     
+    const item = allMaterials.find(m => m.id === postId);
+    if (isPastQuestions && window.supaDB && window.supaDB.deletePastQuestionComment) {
+      const { error } = await window.supaDB.deletePastQuestionComment(commentId, item && item._storage);
+      if (!error) {
+        allComments = allComments.filter(c => c.id !== commentId && c.parent_id !== commentId);
+        renderComments(postId);
+        const countSpan = document.getElementById(`comment-count-${postId}`);
+        if (countSpan) countSpan.textContent = allComments.filter(c => c.lesson_id === postId).length;
+      }
+      return;
+    }
+
     const client = window.getSupabaseClient ? window.getSupabaseClient() : null;
     if (client) {
       const { error } = await client.from('lesson_comments').delete().eq('id', commentId);
@@ -1163,7 +1236,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'PrepTrack Material',
+          title: isPastQuestions ? 'PrepTrack Past Question' : 'PrepTrack Material',
           url: url
         });
       } catch (err) {
@@ -1210,15 +1283,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   window.editPost = (postId) => {
-    // Redirect admin to dashboard to edit
-    window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html#lessons') : 'dashboard.html#lessons');
+    const target = isPastQuestions ? `admin-past-questions.html?edit=${encodeURIComponent(postId)}` : `admin-lessons.html?edit=${encodeURIComponent(postId)}`;
+    window.location.href = (window.getAppPageUrl ? window.getAppPageUrl(target) : target);
   };
 
   window.deletePost = async (postId) => {
     if (!isAdmin) return;
     if (!confirm('Are you sure you want to delete this post?')) return;
-    if (window.supaDB && window.supaDB.deleteLesson) {
-      const { error } = await window.supaDB.deleteLesson(postId);
+    const item = allMaterials.find(m => m.id === postId);
+    const deleteFn = isPastQuestions ? window.supaDB && window.supaDB.deletePastQuestion : window.supaDB && window.supaDB.deleteLesson;
+    if (window.supaDB && deleteFn) {
+      const { error } = await deleteFn(postId, item && item._storage);
       if (!error) {
         allMaterials = allMaterials.filter(m => m.id !== postId);
         applyFilters();
@@ -1234,12 +1309,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   function applyFilters() {
     const query = searchInput.value.toLowerCase();
     const selectedSubject = subjectFilter ? subjectFilter.value : 'all';
+    const selectedYear = yearFilter ? yearFilter.value : 'all';
     
     const filtered = allMaterials.filter(item => {
       // Filter by type
       let type = (item.media_type || 'text').toLowerCase();
-      if (type === 'text' && item.media_url && item.media_url.match(/\.(jpeg|jpg|gif|png|webp|svg|bmp)(\?.*)?$/i)) {
-        type = 'image';
+      if (type === 'text' && item.media_url) {
+        if (item.media_url.match(/\.(jpeg|jpg|gif|png|webp|svg|bmp)(\?.*)?$/i)) {
+          type = 'image';
+        } else if (item.media_url.match(/\.pdf(\?.*)?$/i)) {
+          type = 'pdf';
+        }
       }
       
       let matchesType = true;
@@ -1256,11 +1336,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         matchesSubject = (item.subject === selectedSubject);
       }
 
+      // Filter by year
+      let matchesYear = true;
+      if (selectedYear !== 'all') {
+        matchesYear = (String(item.year || '').trim() === selectedYear);
+      }
+
       // Filter by search
-      const textToSearch = `${item.title} ${item.subtopic} ${item.description} ${item.content} ${item.subject}`.toLowerCase();
+      const textToSearch = `${item.title} ${item.subtopic} ${item.description} ${item.content} ${item.subject} ${item.year || ''}`.toLowerCase();
       const matchesSearch = textToSearch.includes(query);
 
-      return matchesType && matchesSearch && matchesSubject;
+      return matchesType && matchesSearch && matchesSubject && matchesYear;
     });
 
     renderGrid(filtered);
@@ -1278,6 +1364,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   searchInput.addEventListener('input', applyFilters);
   if (subjectFilter) {
     subjectFilter.addEventListener('change', applyFilters);
+  }
+  if (yearFilter) {
+    yearFilter.addEventListener('change', applyFilters);
   }
 
   // Init

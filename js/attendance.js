@@ -32,6 +32,33 @@
   let _sessionRealtimeChannel = null;
   let _sessionRefreshInterval = null;
 
+  function getSavedIndexKey() {
+    return currentUser && currentUser.id ? `preptrack_student_index_${currentUser.id}` : 'preptrack_student_index';
+  }
+
+  function getSavedIndexNumber() {
+    try {
+      const val = (localStorage.getItem(getSavedIndexKey()) || '').trim();
+      if (val) return val;
+    } catch (e) {}
+    if (userProfile && userProfile.index_number) return String(userProfile.index_number).trim();
+    if (currentUser && currentUser.user_metadata && currentUser.user_metadata.index_number) {
+      return String(currentUser.user_metadata.index_number).trim();
+    }
+    return '';
+  }
+
+  function saveStudentIdentity(fullName, indexNumber) {
+    const cleanName = String(fullName || '').trim();
+    const cleanIndex = String(indexNumber || '').trim();
+    if (!userProfile) userProfile = {};
+    if (cleanName) userProfile.full_name = cleanName;
+    if (cleanIndex) userProfile.index_number = cleanIndex;
+    try {
+      if (cleanIndex) localStorage.setItem(getSavedIndexKey(), cleanIndex);
+    } catch (e) {}
+  }
+
   async function initAuthAndLoad() {
     // Show admin banner if current user is an administrator
     const isAdmin = localStorage.getItem('preptrack_is_admin') === 'true' || localStorage.getItem('ntc_is_admin') === 'true';
@@ -49,10 +76,15 @@
       try {
         const { data: profile } = await client.from('profiles').select('full_name, index_number, course, role').eq('id', user.id).maybeSingle();
         userProfile = profile || {};
+        if (!userProfile.index_number) {
+          userProfile.index_number = getSavedIndexNumber();
+        } else {
+          saveStudentIdentity(userProfile.full_name, userProfile.index_number);
+        }
         if (adminBanner && (profile?.role === 'admin' || isAdmin)) {
           adminBanner.style.display = 'block';
         }
-      } catch (e) { userProfile = {}; }
+      } catch (e) { userProfile = { index_number: getSavedIndexNumber() }; }
       await loadSessions();
       startSessionSync(client);  // ← live session sync
     } catch (err) { window.location.href = 'login.html'; }
@@ -162,6 +194,9 @@
       let gridHtml = '<div class="attendance-grid">';
       filteredSessions.forEach((session, idx) => {
         const submitted = submissionChecks[idx] && submissionChecks[idx].data;
+        if (submitted && submitted.index_number && (!userProfile || !userProfile.index_number)) {
+          saveStudentIdentity(submitted.full_name, submitted.index_number);
+        }
         gridHtml += renderSessionCard(session, submitted);
       });
       gridHtml += '</div>';
@@ -533,7 +568,7 @@
 
     // Pre-fill form values immediately
     if (nameInput) nameInput.value = (userProfile && userProfile.full_name) || (currentUser && currentUser.user_metadata && currentUser.user_metadata.full_name) || '';
-    if (indexInput) indexInput.value = (userProfile && userProfile.index_number) || '';
+    if (indexInput) indexInput.value = getSavedIndexNumber();
 
     // Show modal
     if (modal) modal.style.display = 'flex';
@@ -668,14 +703,26 @@
       showSubmittingStatus(`Attendance submitted and flagged as Out of Range (${Math.round(distance)}m from venue).`, 'warning');
     }
 
-    if (userProfile) {
-      userProfile.full_name = fullName;
-      userProfile.index_number = indexNumber;
-    }
+    saveStudentIdentity(fullName, indexNumber);
 
+    // Best-effort persist index_number & full_name to profile and auth metadata so future sessions & admin views have it
+    try {
+      const client = typeof window.getSupabaseClient === 'function' ? window.getSupabaseClient() : window.supabaseClient;
+      if (client && currentUser && currentUser.id) {
+        client.from('profiles')
+          .update({ index_number: indexNumber, full_name: fullName })
+          .eq('id', currentUser.id)
+          .then(() => {}, () => {});
+        if (client.auth && typeof client.auth.updateUser === 'function') {
+          client.auth.updateUser({ data: { index_number: indexNumber, full_name: fullName } }).catch(() => {});
+        }
+      }
+    } catch (e) {}
+
+    // Immediately refresh cards in background and also close modal after brief confirmation
+    loadSessions();
     setTimeout(() => {
       closeSubmitModal();
-      loadSessions();
     }, 1600);
   }
 

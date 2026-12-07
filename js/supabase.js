@@ -1062,13 +1062,15 @@ async function getLessons() {
       .select('id, topic, subtopic, type, media_url, content, created_at')
       .order('created_at', { ascending: false });
     if (error) throw error;
-    // Normalize to expected field names used in the UI
-    const normalized = (data || []).map(l => ({
-      ...l,
-      subject: l.topic,
-      title: l.subtopic,
-      media_type: l.type
-    }));
+    // Normalize to expected field names used in the UI (exclude tagged past questions)
+    const normalized = (data || [])
+      .filter(l => !isPastQuestionFallbackRow(l))
+      .map(l => ({
+        ...l,
+        subject: l.topic,
+        title: l.subtopic,
+        media_type: l.type
+      }));
     return { data: normalized, error: null };
   } catch (error) {
     console.error('Failed to fetch lessons:', error);
@@ -1232,6 +1234,363 @@ async function getAllLessonComments() {
   }
 }
 
+// --- Past Questions CRUD & Social (Native table with lessons-table fallback) --- //
+
+const PQ_META_REGEX = /^\[\[PQ(?:\|year=([^\]]*))?\]\]\r?\n?/;
+let _pastQuestionsTableExists = null;
+
+function isPastQuestionFallbackRow(row) {
+  return typeof (row && row.content) === 'string' && PQ_META_REGEX.test(row.content);
+}
+
+function encodePastQuestionFallbackContent(year, content) {
+  const cleanYear = (year || '').toString().trim();
+  const cleanContent = content || '';
+  const header = cleanYear ? `[[PQ|year=${cleanYear}]]` : '[[PQ]]';
+  return cleanContent ? `${header}\n${cleanContent}` : header;
+}
+
+function decodePastQuestionFallbackRow(row) {
+  const rawContent = (row && row.content) || '';
+  const match = rawContent.match(PQ_META_REGEX);
+  const year = match && match[1] ? match[1].trim() : '';
+  const cleanContent = rawContent.replace(PQ_META_REGEX, '');
+  return {
+    ...row,
+    subject: row.topic,
+    title: row.subtopic,
+    year,
+    media_type: row.type,
+    content: cleanContent,
+    _storage: 'lessons'
+  };
+}
+
+function isMissingRelationError(error) {
+  if (!error) return false;
+  const msg = String(error.message || error.details || error.hint || '').toLowerCase();
+  const code = String(error.code || '');
+  return code === '42P01' || code === 'PGRST205' ||
+    msg.includes('does not exist') || msg.includes('could not find the table');
+}
+
+async function uploadPastQuestionFile(file, subject) {
+  return uploadLessonFile(file, `Past_Questions/${subject || 'General'}`);
+}
+
+async function createPastQuestion({ subject, title, year, description, media_url, media_type, content }) {
+  const dbType = ['video', 'pdf', 'text'].includes(media_type) ? media_type : 'text';
+
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+
+    if (_pastQuestionsTableExists !== false) {
+      const { data, error } = await supabaseClient
+        .from('past_questions')
+        .insert([{ subject, title, year: (year || '').trim() || null, type: dbType, media_url, content }])
+        .select()
+        .single();
+      if (!error) {
+        _pastQuestionsTableExists = true;
+        return { data, error: null };
+      }
+      if (!isMissingRelationError(error)) throw error;
+      _pastQuestionsTableExists = false;
+    }
+
+    const fallbackContent = encodePastQuestionFallbackContent(year, content || description || '');
+    const { data, error } = await supabaseClient
+      .from('lessons')
+      .insert([{ topic: subject, subtopic: title, type: dbType, media_url, content: fallbackContent }])
+      .select()
+      .single();
+    if (error) throw error;
+    return { data: decodePastQuestionFallbackRow(data), error: null };
+  } catch (error) {
+    console.error('Failed to create past question:', error);
+    return { data: null, error };
+  }
+}
+
+async function updatePastQuestion(id, { subject, title, year, description, media_url, media_type, content }, storageHint) {
+  const dbType = media_type === undefined
+    ? undefined
+    : (['video', 'pdf', 'text'].includes(media_type) ? media_type : 'text');
+
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+
+    if (storageHint !== 'lessons' && _pastQuestionsTableExists !== false) {
+      const payload = {};
+      if (subject !== undefined) payload.subject = subject;
+      if (title !== undefined) payload.title = title;
+      if (year !== undefined) payload.year = (year || '').trim() || null;
+      if (dbType !== undefined) payload.type = dbType;
+      if (media_url !== undefined) payload.media_url = media_url;
+      if (content !== undefined) payload.content = content;
+
+      const { data, error } = await supabaseClient
+        .from('past_questions')
+        .update(payload)
+        .eq('id', id)
+        .select()
+        .single();
+      if (!error) {
+        _pastQuestionsTableExists = true;
+        return { data, error: null };
+      }
+      if (!isMissingRelationError(error)) throw error;
+      _pastQuestionsTableExists = false;
+    }
+
+    const fallbackPayload = {};
+    if (subject !== undefined) fallbackPayload.topic = subject;
+    if (title !== undefined) fallbackPayload.subtopic = title;
+    if (dbType !== undefined) fallbackPayload.type = dbType;
+    if (media_url !== undefined) fallbackPayload.media_url = media_url;
+    if (content !== undefined || year !== undefined) {
+      let existingYear = '';
+      let existingBody = '';
+      if (content === undefined || year === undefined) {
+        const { data: existing } = await supabaseClient
+          .from('lessons')
+          .select('content')
+          .eq('id', id)
+          .maybeSingle();
+        if (existing) {
+          const decoded = decodePastQuestionFallbackRow(existing);
+          existingYear = decoded.year || '';
+          existingBody = decoded.content || '';
+        }
+      }
+      fallbackPayload.content = encodePastQuestionFallbackContent(
+        year !== undefined ? year : existingYear,
+        content !== undefined ? content : existingBody
+      );
+    }
+
+    const { data, error } = await supabaseClient
+      .from('lessons')
+      .update(fallbackPayload)
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw error;
+    return { data: decodePastQuestionFallbackRow(data), error: null };
+  } catch (error) {
+    console.error('Failed to update past question:', error);
+    return { data: null, error };
+  }
+}
+
+async function getPastQuestions() {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+
+    let items = [];
+    if (_pastQuestionsTableExists !== false) {
+      const { data, error } = await supabaseClient
+        .from('past_questions')
+        .select('id, subject, title, year, type, media_url, content, created_at')
+        .order('created_at', { ascending: false });
+
+      if (!error) {
+        _pastQuestionsTableExists = true;
+        items = (data || []).map(row => ({
+          ...row,
+          media_type: row.type,
+          _storage: 'past_questions'
+        }));
+      } else if (isMissingRelationError(error)) {
+        _pastQuestionsTableExists = false;
+      } else {
+        throw error;
+      }
+    }
+
+    // Also fetch any tagged entries in lessons (fallback storage or pre-migration items)
+    const { data: lessonRows, error: lessonErr } = await supabaseClient
+      .from('lessons')
+      .select('id, topic, subtopic, type, media_url, content, created_at')
+      .ilike('content', '[[PQ%')
+      .order('created_at', { ascending: false });
+
+    if (!lessonErr && Array.isArray(lessonRows)) {
+      const fallbackItems = lessonRows.filter(isPastQuestionFallbackRow).map(decodePastQuestionFallbackRow);
+      const seenIds = new Set(items.map(i => i.id));
+      fallbackItems.forEach(fi => {
+        if (!seenIds.has(fi.id)) items.push(fi);
+      });
+    } else if (_pastQuestionsTableExists === false && lessonErr) {
+      throw lessonErr;
+    }
+
+    items.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    return { data: items, error: null };
+  } catch (error) {
+    console.error('Failed to fetch past questions:', error);
+    return { data: null, error };
+  }
+}
+
+async function deletePastQuestion(id, storageHint) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    if (storageHint !== 'lessons' && _pastQuestionsTableExists !== false) {
+      const { error } = await supabaseClient.from('past_questions').delete().eq('id', id);
+      if (!error) return { error: null };
+      if (!isMissingRelationError(error)) throw error;
+      _pastQuestionsTableExists = false;
+    }
+    const { error } = await supabaseClient.from('lessons').delete().eq('id', id);
+    if (error) throw error;
+    return { error: null };
+  } catch (error) {
+    console.error('Failed to delete past question:', error);
+    return { error };
+  }
+}
+
+async function togglePastQuestionLike(itemId, userId, storageHint) {
+  if (storageHint === 'lessons' || _pastQuestionsTableExists === false) {
+    return toggleLessonLike(itemId, userId);
+  }
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data: existing, error: selectError } = await supabaseClient
+      .from('past_question_likes')
+      .select('id')
+      .eq('past_question_id', itemId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (selectError) {
+      if (isMissingRelationError(selectError)) return toggleLessonLike(itemId, userId);
+      throw selectError;
+    }
+
+    if (existing) {
+      const { error: deleteError } = await supabaseClient
+        .from('past_question_likes')
+        .delete()
+        .eq('id', existing.id);
+      if (deleteError) throw deleteError;
+      return { action: 'unliked', error: null };
+    } else {
+      const { error: insertError } = await supabaseClient
+        .from('past_question_likes')
+        .insert({ past_question_id: itemId, user_id: userId });
+      if (insertError) throw insertError;
+      return { action: 'liked', error: null };
+    }
+  } catch (error) {
+    console.error('Failed to toggle past question like:', error);
+    return { error };
+  }
+}
+
+async function getAllPastQuestionLikes() {
+  let likes = [];
+  try {
+    if (supabaseClient && _pastQuestionsTableExists !== false) {
+      const { data, error } = await supabaseClient
+        .from('past_question_likes')
+        .select('past_question_id, user_id');
+      if (!error && data) {
+        likes = data.map(l => ({ ...l, lesson_id: l.past_question_id }));
+      }
+    }
+  } catch (e) {}
+  const lessonLikesRes = await getAllLessonLikes();
+  if (lessonLikesRes && Array.isArray(lessonLikesRes.data)) {
+    likes = likes.concat(lessonLikesRes.data);
+  }
+  return { data: likes, error: null };
+}
+
+async function addPastQuestionComment(itemId, userId, content, parentId = null, storageHint) {
+  if (storageHint === 'lessons' || _pastQuestionsTableExists === false) {
+    return addLessonComment(itemId, userId, content, parentId);
+  }
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const payload = {
+      past_question_id: itemId,
+      user_id: userId,
+      content
+    };
+    if (parentId) payload.parent_id = parentId;
+    const { data, error } = await supabaseClient
+      .from('past_question_comments')
+      .insert(payload)
+      .select()
+      .single();
+    if (error) {
+      if (isMissingRelationError(error)) return addLessonComment(itemId, userId, content, parentId);
+      throw error;
+    }
+    return { data: { ...data, lesson_id: data.past_question_id }, error: null };
+  } catch (error) {
+    console.error('Failed to add past question comment:', error);
+    return { data: null, error };
+  }
+}
+
+async function getPastQuestionComments(itemId, storageHint) {
+  if (storageHint === 'lessons' || _pastQuestionsTableExists === false) {
+    return getLessonComments(itemId);
+  }
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data, error } = await supabaseClient
+      .from('past_question_comments')
+      .select('*')
+      .eq('past_question_id', itemId)
+      .order('created_at', { ascending: true });
+    if (error) {
+      if (isMissingRelationError(error)) return getLessonComments(itemId);
+      throw error;
+    }
+    return { data: (data || []).map(c => ({ ...c, lesson_id: c.past_question_id })), error: null };
+  } catch (error) {
+    console.error('Failed to fetch past question comments:', error);
+    return { data: [], error };
+  }
+}
+
+async function getAllPastQuestionComments() {
+  let comments = [];
+  try {
+    if (supabaseClient && _pastQuestionsTableExists !== false) {
+      const { data, error } = await supabaseClient
+        .from('past_question_comments')
+        .select('*')
+        .order('created_at', { ascending: true });
+      if (!error && data) {
+        comments = data.map(c => ({ ...c, lesson_id: c.past_question_id }));
+      }
+    }
+  } catch (e) {}
+  const lessonCommentsRes = await getAllLessonComments();
+  if (lessonCommentsRes && Array.isArray(lessonCommentsRes.data)) {
+    comments = comments.concat(lessonCommentsRes.data);
+  }
+  return { data: comments, error: null };
+}
+
+async function deletePastQuestionComment(commentId, storageHint) {
+  if (storageHint === 'lessons' || _pastQuestionsTableExists === false) {
+    if (!supabaseClient) return { error: new Error('Supabase not initialized') };
+    return supabaseClient.from('lesson_comments').delete().eq('id', commentId);
+  }
+  if (!supabaseClient) return { error: new Error('Supabase not initialized') };
+  const res = await supabaseClient.from('past_question_comments').delete().eq('id', commentId);
+  if (res.error && isMissingRelationError(res.error)) {
+    return supabaseClient.from('lesson_comments').delete().eq('id', commentId);
+  }
+  return res;
+}
+
 window.supaDB = {
   createProfile,
   getProfile,
@@ -1265,7 +1624,18 @@ window.supaDB = {
   addLessonComment,
   getLessonComments,
   getAllLessonLikes,
-  getAllLessonComments
+  getAllLessonComments,
+  uploadPastQuestionFile,
+  createPastQuestion,
+  updatePastQuestion,
+  getPastQuestions,
+  deletePastQuestion,
+  togglePastQuestionLike,
+  getAllPastQuestionLikes,
+  addPastQuestionComment,
+  getPastQuestionComments,
+  getAllPastQuestionComments,
+  deletePastQuestionComment
 };
 
 /**
@@ -1290,6 +1660,9 @@ window.hasAdminPermission = function(feature) {
     }
     if (feature === 'manage_materials' || feature === 'manage_lessons') {
       return perms.includes('manage_materials') || perms.includes('manage_lessons');
+    }
+    if (feature === 'manage_past_questions') {
+      return perms.includes('manage_past_questions') || perms.includes('manage_materials') || perms.includes('manage_lessons');
     }
     return perms.includes(feature);
   } catch (e) {

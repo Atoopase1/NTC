@@ -41,6 +41,11 @@
   let allPreferences = [];           // Student course preferences
   let currentCourse = null;          // Currently opened course for ranking view
   let currentCourseRankings = [];    // Ranked students for currentCourse
+  let currentSessionId = null;       // Currently opened session for single-session feed
+  let isLoadingAttendanceData = false;
+  let pendingAttendanceReload = false;
+  let realtimeReloadTimer = null;
+  let autoSyncInterval = null;
   let activeRegisterView = 'detail'; // 'detail' or 'summary' in Master Register tab
   let studentDaysPresentMap = new Map();
 
@@ -65,6 +70,7 @@
     setupTabNavigation();
     await loadAllAttendanceData();
     setupMasterRealtimeSubscription();
+    setupResilientSync();
 
     // Default sessionDate to today
     const dateInput = document.getElementById('sessionDate');
@@ -97,12 +103,16 @@
     const tabContent = document.getElementById(tabId);
     if (tabContent) tabContent.classList.add('active');
 
-    if (tabId !== 'records-tab' && activeRealtimeChannel) {
-      cleanupSubscription();
+    if (tabId !== 'records-tab') {
+      currentSessionId = null;
+      if (activeRealtimeChannel) cleanupSubscription();
     }
     if (tabId === 'courses-tab' && currentCourse) {
       // Return to courses grid if switching back to courses tab
       closeCourseRanking();
+    }
+    if (tabId === 'courses-tab' || tabId === 'sessions-tab') {
+      scheduleRealtimeReload();
     }
   }
 
@@ -147,6 +157,11 @@
   // --------------------------------------------
 
   async function loadAllAttendanceData() {
+    if (isLoadingAttendanceData) {
+      pendingAttendanceReload = true;
+      return;
+    }
+    isLoadingAttendanceData = true;
     const client = typeof window.getSupabaseClient === 'function' ? window.getSupabaseClient() : window.supabaseClient;
 
     try {
@@ -274,12 +289,47 @@
       renderCoursesDashboard();
       updateRegisterKpis(allSubmissions);
 
+      // Refresh open Course Ranking view in-place so newly submitted index numbers show immediately without refresh
+      if (currentCourse) {
+        const rankingView = document.getElementById('courseRankingView');
+        const updatedCourse = allCourses.find(c =>
+          c.id === currentCourse.id ||
+          c.name.trim().toLowerCase() === (currentCourse.name || '').trim().toLowerCase()
+        );
+        if (updatedCourse && rankingView && rankingView.style.display !== 'none') {
+          const prevSearch = document.getElementById('rankingSearchInput')?.value || '';
+          openCourseRanking(updatedCourse.id);
+          if (prevSearch) {
+            const searchEl = document.getElementById('rankingSearchInput');
+            if (searchEl) searchEl.value = prevSearch;
+            filterRankingTable();
+          }
+        }
+      }
+
+      // Refresh open Single Session Records table in-place if viewing records-tab
+      if (currentSessionId) {
+        const recordsTab = document.getElementById('records-tab');
+        if (recordsTab && recordsTab.classList.contains('active')) {
+          currentSubmissions = allSubmissions
+            .filter(s => s.session_id === currentSessionId)
+            .sort((a, b) => new Date(a.submitted_at || 0) - new Date(b.submitted_at || 0));
+          filterRecords();
+        }
+      }
+
       // Refresh session management table
       renderSessionsTable(allSessions);
       populateSessionSubjectDropdown(subjects);
 
     } catch (err) {
       console.error('Error loading attendance data:', err);
+    } finally {
+      isLoadingAttendanceData = false;
+      if (pendingAttendanceReload) {
+        pendingAttendanceReload = false;
+        loadAllAttendanceData();
+      }
     }
   }
 
@@ -293,6 +343,21 @@
       return !deletedKeys.has(subName) && !deletedKeys.has(subId);
     });
 
+    // Latest entered name/index per user across all submissions (newest-first)
+    const latestSubmissionByUser = new Map();
+    const sortedAllSubmissions = [...(allSubmissions || [])].sort(
+      (a, b) => new Date(b.submitted_at || 0) - new Date(a.submitted_at || 0)
+    );
+    sortedAllSubmissions.forEach(subm => {
+      if (!subm.user_id) return;
+      const existing = latestSubmissionByUser.get(subm.user_id) || { fullName: '', indexNumber: '' };
+      const submName = (subm.full_name || '').trim();
+      const submIndex = (subm.index_number || '').trim();
+      if (!existing.fullName && submName) existing.fullName = submName;
+      if (!existing.indexNumber && submIndex) existing.indexNumber = submIndex;
+      latestSubmissionByUser.set(subm.user_id, existing);
+    });
+
     allCourses = cleanSubjects.map(sub => {
       const courseName = sub.name.trim();
       const courseNameLower = courseName.toLowerCase();
@@ -304,8 +369,8 @@
       const sessionsHeld = courseSessions.length;
       const courseSessionIds = new Set(courseSessions.map(s => s.id));
 
-      // Submissions for this course
-      const courseSubmissions = allSubmissions.filter(subm =>
+      // Submissions for this course (sorted newest-first so latest entered index always wins)
+      const courseSubmissions = sortedAllSubmissions.filter(subm =>
         courseSessionIds.has(subm.session_id) ||
         (subm.attendance_sessions?.subject || subm.course || '').trim().toLowerCase() === courseNameLower
       );
@@ -318,41 +383,46 @@
       // 4. (If zero students in system have selected courses yet, enrolled students from registry are included)
       const studentMap = new Map();
 
-      // From preferences (initial entry — profile data as baseline)
+      // From preferences (initial entry — profile + latest submission index as baseline)
       allPreferences.forEach(pref => {
         if (pref.subject_id === sub.id) {
           const prof = allProfiles.find(p => p.id === pref.user_id);
+          const latest = latestSubmissionByUser.get(pref.user_id);
           const studentId = pref.user_id;
           studentMap.set(studentId, {
             id: studentId,
-            fullName: prof?.full_name || 'Student',
-            indexNumber: prof?.index_number || generateFallbackIndex(studentId)
+            fullName: latest?.fullName || prof?.full_name || 'Student',
+            indexNumber: latest?.indexNumber || prof?.index_number || generateFallbackIndex(studentId),
+            hasSubmittedName: false,
+            hasSubmittedIndex: false
           });
         }
       });
 
       // From submissions — add new students AND update existing ones with
-      // what they actually typed at submission time (name + index number).
-      // This ensures the submitted name/index always wins over profile data.
+      // the newest non-empty name + index number they typed at submission time.
       courseSubmissions.forEach(subm => {
-        const studentId = subm.user_id || subm.index_number || subm.full_name;
+        const matchedProf = allProfiles.find(p => p.id === subm.user_id || (subm.full_name && p.full_name === subm.full_name));
+        const studentId = subm.user_id || matchedProf?.id || subm.index_number || subm.full_name;
         const submName = (subm.full_name || '').trim();
         const submIndex = (subm.index_number || '').trim();
         if (studentMap.has(studentId)) {
-          // Student already in map (from preferences/profiles) — override
-          // name and index with what they typed when submitting, if provided
           const existing = studentMap.get(studentId);
           studentMap.set(studentId, {
             ...existing,
-            fullName: submName || existing.fullName,
-            indexNumber: submIndex || existing.indexNumber
+            fullName: (!existing.hasSubmittedName && submName) ? submName : existing.fullName,
+            indexNumber: (!existing.hasSubmittedIndex && submIndex) ? submIndex : existing.indexNumber,
+            hasSubmittedName: existing.hasSubmittedName || Boolean(submName),
+            hasSubmittedIndex: existing.hasSubmittedIndex || Boolean(submIndex)
           });
         } else {
-          const prof = allProfiles.find(p => p.id === subm.user_id || p.full_name === subm.full_name);
+          const latest = subm.user_id ? latestSubmissionByUser.get(subm.user_id) : null;
           studentMap.set(studentId, {
             id: studentId,
-            fullName: submName || prof?.full_name || 'Student',
-            indexNumber: submIndex || prof?.index_number || generateFallbackIndex(studentId)
+            fullName: submName || latest?.fullName || matchedProf?.full_name || 'Student',
+            indexNumber: submIndex || latest?.indexNumber || matchedProf?.index_number || generateFallbackIndex(studentId),
+            hasSubmittedName: Boolean(submName),
+            hasSubmittedIndex: Boolean(submIndex)
           });
         }
       });
@@ -361,10 +431,13 @@
       allProfiles.forEach(prof => {
         if (prof.role !== 'admin' && (prof.course || '').trim().toLowerCase() === courseNameLower) {
           if (!studentMap.has(prof.id)) {
+            const latest = latestSubmissionByUser.get(prof.id);
             studentMap.set(prof.id, {
               id: prof.id,
-              fullName: prof.full_name || 'Student',
-              indexNumber: prof.index_number || generateFallbackIndex(prof.id)
+              fullName: latest?.fullName || prof.full_name || 'Student',
+              indexNumber: latest?.indexNumber || prof.index_number || generateFallbackIndex(prof.id),
+              hasSubmittedName: false,
+              hasSubmittedIndex: false
             });
           }
         }
@@ -375,10 +448,13 @@
       if (allPreferences.length === 0 && courseSubmissions.length === 0) {
         allProfiles.filter(p => p.role !== 'admin').forEach(prof => {
           if (!studentMap.has(prof.id)) {
+            const latest = latestSubmissionByUser.get(prof.id);
             studentMap.set(prof.id, {
               id: prof.id,
-              fullName: prof.full_name || 'Student',
-              indexNumber: prof.index_number || generateFallbackIndex(prof.id)
+              fullName: latest?.fullName || prof.full_name || 'Student',
+              indexNumber: latest?.indexNumber || prof.index_number || generateFallbackIndex(prof.id),
+              hasSubmittedName: false,
+              hasSubmittedIndex: false
             });
           }
         });
@@ -2193,12 +2269,14 @@
       `;
     }
 
+    currentSessionId = sessionId;
     switchTab('records-tab');
     await loadSingleSessionSubmissions(sessionId);
     setupRealtimeSubscription(sessionId);
   }
 
   function backToSessions() {
+    currentSessionId = null;
     cleanupSubscription();
     switchTab('sessions-tab');
   }
@@ -2471,6 +2549,13 @@
     renderSingleSubmissionsTable(filtered);
   }
 
+  function scheduleRealtimeReload() {
+    if (realtimeReloadTimer) clearTimeout(realtimeReloadTimer);
+    realtimeReloadTimer = setTimeout(() => {
+      loadAllAttendanceData();
+    }, 250);
+  }
+
   function setupRealtimeSubscription(sessionId) {
     cleanupSubscription();
     const client = typeof window.getSupabaseClient === 'function' ? window.getSupabaseClient() : window.supabaseClient;
@@ -2479,20 +2564,30 @@
     try {
       activeRealtimeChannel = client.channel(`attendance-${sessionId}`)
         .on('postgres_changes', {
-          event: 'INSERT',
+          event: '*',
           schema: 'public',
           table: 'attendance_submissions',
           filter: `session_id=eq.${sessionId}`
         }, (payload) => {
-          if (!payload || !payload.new) return;
-          const exists = currentSubmissions.some(s => s.id === payload.new.id);
-          if (!exists) {
-            currentSubmissions.push(payload.new);
+          if (!payload) return;
+          if (payload.eventType === 'DELETE' && payload.old) {
+            currentSubmissions = currentSubmissions.filter(s => s.id !== payload.old.id);
             filterRecords();
+            scheduleRealtimeReload();
+            return;
+          }
+          if (!payload.new) return;
+          const idx = currentSubmissions.findIndex(s => s.id === payload.new.id);
+          if (idx === -1) {
+            currentSubmissions.push(payload.new);
             if (window.showToast) {
               window.showToast(`New attendance check-in: ${payload.new.full_name}`, 'info');
             }
+          } else {
+            currentSubmissions[idx] = { ...currentSubmissions[idx], ...payload.new };
           }
+          filterRecords();
+          scheduleRealtimeReload();
         })
         .subscribe();
     } catch (e) {
@@ -2501,6 +2596,7 @@
   }
 
   function cleanupSubscription() {
+    currentSessionId = null;
     if (activeRealtimeChannel) {
       const client = typeof window.getSupabaseClient === 'function' ? window.getSupabaseClient() : window.supabaseClient;
       if (client && typeof client.removeChannel === 'function') {
@@ -2583,20 +2679,52 @@
           event: '*',
           schema: 'public',
           table: 'attendance_submissions'
-        }, async () => {
-          await loadAllAttendanceData();
+        }, () => {
+          scheduleRealtimeReload();
         })
         .on('postgres_changes', {
           event: '*',
           schema: 'public',
           table: 'attendance_sessions'
-        }, async () => {
-          await loadAllAttendanceData();
+        }, () => {
+          scheduleRealtimeReload();
+        })
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'profiles'
+        }, () => {
+          scheduleRealtimeReload();
         })
         .subscribe();
     } catch (e) {
       console.warn('Realtime dashboard sync error:', e);
     }
+  }
+
+  function setupResilientSync() {
+    let lastFocusSync = 0;
+    const syncOnReturn = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastFocusSync < 3000) return;
+      lastFocusSync = now;
+      loadAllAttendanceData();
+    };
+    document.addEventListener('visibilitychange', syncOnReturn);
+    window.addEventListener('focus', syncOnReturn);
+
+    if (autoSyncInterval) clearInterval(autoSyncInterval);
+    autoSyncInterval = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const addModal = document.getElementById('addCourseModal');
+      const editModal = document.getElementById('editCourseModal');
+      const modalOpen = (addModal && addModal.style.display === 'flex') ||
+        (editModal && editModal.style.display === 'flex');
+      if (!modalOpen) {
+        loadAllAttendanceData();
+      }
+    }, 15000);
   }
 
   function escapeHtml(text) {
