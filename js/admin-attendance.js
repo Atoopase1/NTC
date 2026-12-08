@@ -668,7 +668,7 @@
     if (sessionsEl) sessionsEl.textContent = `${currentCourse.sessionsHeld} Sessions`;
     if (averageEl) {
       averageEl.textContent = `${currentCourse.classAverage}%`;
-      averageEl.style.color = currentCourse.classAverage >= 75 ? '#059669' : currentCourse.classAverage >= 50 ? '#d97706' : '#dc2626';
+      averageEl.style.color = currentCourse.classAverage >= 75 ? '#0095D6' : currentCourse.classAverage >= 50 ? '#d97706' : '#dc2626';
     }
 
     // Sort students DESCENDING by attendance percentage
@@ -1663,8 +1663,8 @@
         <title>PrepTrack - Official Academic Attendance Register</title>
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 28px; color: #1e293b; }
-          .header { border-bottom: 2px solid #3B8526; padding-bottom: 14px; margin-bottom: 20px; }
-          .header h1 { font-size: 22px; margin: 0 0 6px; color: #3B8526; }
+          .header { border-bottom: 2px solid #00BDFD; padding-bottom: 14px; margin-bottom: 20px; }
+          .header h1 { font-size: 22px; margin: 0 0 6px; color: #00BDFD; }
           table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
           th, td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; }
           th { background: #f1f5f9; font-weight: 700; color: #334155; }
@@ -1828,7 +1828,7 @@
         btnEl.innerHTML = `Venue Locked (±${coords.accuracy}m)`;
       }
       if (statusMsg) {
-        statusMsg.style.color = '#059669';
+        statusMsg.style.color = '#0095D6';
         statusMsg.textContent = `True Lecture Location Locked! Lat: ${coords.lat.toFixed(6)}, Lng: ${coords.lng.toFixed(6)} (Accuracy: ~${coords.accuracy}m)`;
       }
     }

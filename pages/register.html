@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css?v=7">
+  <link rel="stylesheet" href="../css/style.css?v=28">
   <link rel="stylesheet" href="../css/auth.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -49,15 +49,15 @@
       width: 72px;
       height: 72px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #10b981, #059669);
+      background: var(--primary);
       display: flex;
       align-items: center;
       justify-content: center;
       margin: 0 auto 28px;
-      box-shadow: 0 12px 32px rgba(16, 185, 129, 0.3);
+      box-shadow: 0 12px 32px rgba(0, 189, 253, 0.3);
     }
     .google-only-icon svg { color: white; }
-    .google-only-card h1 { font-size: 26px; font-weight: 800; margin-bottom: 10px; color: var(--text); }
+    .google-only-card h1 { font-size: 26px; font-weight: 800; margin-bottom: 10px; color: var(--maroon-text); }
     .google-only-card p { color: var(--text-light); font-size: 15px; line-height: 1.6; margin-bottom: 36px; }
     .btn-google-large {
       display: flex;
@@ -79,7 +79,7 @@
     }
     .btn-google-large:hover {
       border-color: var(--primary);
-      box-shadow: 0 4px 20px rgba(59, 133, 38, 0.22);
+      box-shadow: 0 4px 20px rgba(0, 189, 253, 0.22);
       transform: translateY(-1px);
     }
     .btn-google-large svg { width: 22px; height: 22px; flex-shrink: 0; }
@@ -103,11 +103,11 @@
       width: 30px;
       height: 30px;
       border-radius: 8px;
-      background: rgba(16, 185, 129, 0.1);
+      background: rgba(0, 189, 253, 0.1);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #10b981;
+      color: #00BDFD;
       flex-shrink: 0;
     }
     .google-only-footer { margin-top: 32px; font-size: 13px; color: var(--text-light); }
@@ -119,7 +119,7 @@
   <!-- PWA -->
   <link rel="manifest" href="../manifest.json">
   <link rel="icon" type="image/png" href="../icons/logo.PNG">
-  <meta name="theme-color" content="#3B8526">
+  <meta name="theme-color" content="#00BDFD">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -131,7 +131,7 @@
     <div class="google-only-card">
       <a href="../index.html" class="google-only-brand">
         <div class="brand-icon"><img src="../icons/logo.PNG" alt="PrepTrack Logo"></div>
-        <span>PrepTrack</span>
+        <span>Prep<em>Track</em></span>
       </a>
 
       <div class="google-only-icon">
@@ -144,7 +144,7 @@
       </div>
 
       <h1>Create Your Account</h1>
-      <p>Join thousands of Ghanaian teachers preparing for the NTC Licensure Examination.</p>
+      <p>Join thousands of students preparing smarter for their exams on PrepTrack.</p>
 
       <button class="btn-google-large" id="googleRegisterBtn">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
@@ -165,7 +165,7 @@
           <div class="google-only-feature-icon">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
           </div>
-          <span>Access 5,000+ past NTC exam questions instantly</span>
+          <span>Access 5,000+ PrepTrack past exam questions instantly</span>
         </div>
         <div class="google-only-feature">
           <div class="google-only-feature-icon">

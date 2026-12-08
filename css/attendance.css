@@ -192,7 +192,7 @@
 .attendance-modal-body input:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(59, 133, 38, 0.16);
+  box-shadow: 0 0 0 3px rgba(0, 189, 253, 0.16);
 }
 
 .attendance-modal-body input[readonly] {
@@ -239,7 +239,7 @@
 
 .attendance-status-box.success {
   background: var(--primary-ghost);
-  border: 1px solid rgba(59, 133, 38, 0.3);
+  border: 1px solid rgba(0, 189, 253, 0.3);
   color: var(--primary);
 }
 
@@ -252,7 +252,7 @@
 .attendance-spinner {
   width: 18px;
   height: 18px;
-  border: 2px solid rgba(59, 133, 38, 0.22);
+  border: 2px solid rgba(0, 189, 253, 0.22);
   border-top-color: var(--primary);
   border-radius: 50%;
   animation: attSpin 0.7s linear infinite;
@@ -266,7 +266,7 @@
 }
 
 .success-text {
-  color: #166534;
+  color: #0095D6;
   font-weight: 600;
   font-size: 0.9rem;
   display: inline-flex;
@@ -345,8 +345,8 @@
 }
 
 .register-kpi-icon.success {
-  background: rgba(16, 185, 129, 0.1);
-  color: #10b981;
+  background: rgba(0, 189, 253, 0.1);
+  color: #00BDFD;
 }
 
 .register-kpi-icon.warning {
@@ -458,7 +458,7 @@
 }
 
 .btn-excel-green {
-  background: #107c41 !important;
+  background: #00BDFD !important;
   color: white !important;
   border: none !important;
   font-weight: 600;
@@ -472,9 +472,9 @@
 }
 
 .btn-excel-green:hover {
-  background: #0b5c30 !important;
+  background: #0095D6 !important;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(16, 124, 65, 0.25);
+  box-shadow: 0 4px 12px rgba(0, 189, 253, 0.25);
 }
 
 .btn-copy-clip {
@@ -498,8 +498,9 @@
 }
 
 .admin-notice-card {
-  background: linear-gradient(135deg, rgba(59, 133, 38, 0.08), rgba(86, 186, 248, 0.06));
-  border: 1.5px solid rgba(59, 133, 38, 0.24);
+  background: var(--primary-ghost);
+  border: 1.5px solid rgba(0, 189, 253, 0.28);
+  border-left: 4px solid var(--maroon);
   border-radius: 14px;
   padding: 16px 20px;
 }
@@ -649,7 +650,7 @@
 .course-card:hover {
   transform: translateY(-3px);
   border-color: var(--primary);
-  box-shadow: 0 10px 25px rgba(59, 133, 38, 0.12);
+  box-shadow: 0 10px 25px rgba(0, 189, 253, 0.12);
 }
 
 .course-card-header {
@@ -731,7 +732,7 @@
   color: var(--text, #1e293b);
 }
 
-.course-metric-value.avg-high { color: #059669; }
+.course-metric-value.avg-high { color: #0095D6; }
 .course-metric-value.avg-med { color: #d97706; }
 .course-metric-value.avg-low { color: #dc2626; }
 
@@ -896,7 +897,7 @@
 .ranking-student-attended {
   font-size: 11px;
   font-weight: 600;
-  color: #059669;
+  color: #0095D6;
   margin-top: 2px;
 }
 
@@ -913,7 +914,7 @@
   line-height: 1;
 }
 
-.ranking-pct-label.high { color: #059669; }
+.ranking-pct-label.high { color: #0095D6; }
 .ranking-pct-label.med { color: #d97706; }
 .ranking-pct-label.low { color: #dc2626; }
 
@@ -931,7 +932,7 @@
   transition: width 0.4s ease;
 }
 
-.ranking-bar-fill.high { background: #10b981; }
+.ranking-bar-fill.high { background: #00BDFD; }
 .ranking-bar-fill.med { background: #f59e0b; }
 .ranking-bar-fill.low { background: #ef4444; }
 
@@ -1007,7 +1008,7 @@
 
 .maps-gps-container.verified {
   background: var(--primary-ghost);
-  border-color: rgba(59, 133, 38, 0.4);
+  border-color: rgba(0, 189, 253, 0.4);
 }
 
 .maps-gps-container.flagged {
@@ -1068,8 +1069,8 @@
 }
 
 .maps-gps-container.verified .maps-radar-dot {
-  background: #3B8526;
-  box-shadow: 0 2px 6px rgba(59, 133, 38, 0.45);
+  background: #00BDFD;
+  box-shadow: 0 2px 6px rgba(0, 189, 253, 0.45);
 }
 
 .maps-gps-container.flagged .maps-radar-dot {

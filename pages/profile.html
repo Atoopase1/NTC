@@ -8,13 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css?v=7">
-  <link rel="stylesheet" href="../css/dashboard.css?v=11">
+  <link rel="stylesheet" href="../css/style.css?v=28">
+  <link rel="stylesheet" href="../css/dashboard.css?v=12">
   <link rel="stylesheet" href="../css/responsive.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="manifest" href="../manifest.json">
   <link rel="icon" type="image/png" href="../icons/logo.PNG">
-  <meta name="theme-color" content="#3B8526">
+  <meta name="theme-color" content="#00BDFD">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -35,21 +35,18 @@
       width: 100%;
       box-sizing: border-box;
       margin-bottom: 20px;
-      box-shadow: 0 4px 24px rgba(59, 133, 38, 0.10);
+      box-shadow: 0 4px 24px rgba(0, 189, 253, 0.10);
     }
 
     .profile-hero-banner {
       position: relative;
       height: 110px;
-      background: linear-gradient(120deg, #3B8526 0%, #2B661A 55%, #56BAF8 100%);
+      background: var(--maroon);
+      border-bottom: 3px solid var(--primary);
     }
 
     .profile-hero-banner::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(to bottom, transparent 55%, rgba(0,0,0,0.16) 100%);
-      pointer-events: none;
+      display: none;
     }
 
     /* Brand mark on the banner */
@@ -77,8 +74,17 @@
     .profile-hero-brand span {
       font-size: 0.85rem;
       font-weight: 800;
-      color: var(--primary);
+      color: var(--maroon-text);
       letter-spacing: -0.2px;
+    }
+
+    .profile-hero-brand span em {
+      font-style: normal;
+      color: var(--primary-dark);
+    }
+
+    [data-theme="dark"] .profile-hero-brand span em {
+      color: var(--primary);
     }
 
     /* Identity row: avatar overlaps banner, text sits fully on card surface */
@@ -102,7 +108,7 @@
       width: 88px;
       height: 88px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #3B8526 0%, #56BAF8 100%);
+      background: var(--primary);
       border: 4px solid var(--surface);
       display: flex;
       align-items: center;
@@ -111,7 +117,7 @@
       font-weight: 700;
       color: #fff;
       letter-spacing: -0.5px;
-      box-shadow: 0 4px 18px rgba(59, 133, 38, 0.25);
+      box-shadow: 0 4px 18px rgba(0, 189, 253, 0.25);
       cursor: pointer;
       transition: box-shadow 0.2s;
       position: relative;
@@ -233,7 +239,7 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: var(--text-light, #888);
+      color: var(--maroon-text);
       margin: 0 0 14px;
       padding-bottom: 10px;
       border-bottom: 1px solid var(--border, #f0f0f0);
@@ -460,7 +466,7 @@
 
     [data-theme="dark"] .action-btn:hover,
     body.dark .action-btn:hover {
-      background: rgba(59, 133, 38, 0.16);
+      background: rgba(0, 189, 253, 0.16);
       border-color: rgba(86, 186, 248, 0.4);
     }
 
@@ -504,9 +510,9 @@
       letter-spacing: 0.08em;
       padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(59, 133, 38, 0.12);
+      background: rgba(0, 189, 253, 0.12);
       color: var(--primary);
-      border: 1px solid rgba(59, 133, 38, 0.22);
+      border: 1px solid rgba(0, 189, 253, 0.22);
     }
 
     [data-theme="dark"] .role-badge,
@@ -532,29 +538,27 @@
 
     .profile-page-content { margin: 0; }
 
-    /* Hero: deep brand gradient with a fine grid texture */
+    /* Hero: solid logo maroon anchored by sky blue trim */
     .profile-hero {
       border-radius: 16px;
       box-shadow: 0 1px 2px rgba(16,24,40,.05), 0 8px 24px -8px rgba(16,24,40,.10);
     }
     .profile-hero-banner {
       height: 120px;
-      background:
-        linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px) 0 0 / 28px 28px,
-        linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px) 0 0 / 28px 28px,
-        linear-gradient(115deg, #2B661A 0%, #3B8526 55%, #56BAF8 100%);
+      background: var(--maroon);
+      border-bottom: 3px solid var(--primary);
     }
     .profile-hero-brand {
       background: var(--surface);
       box-shadow: 0 1px 2px rgba(0,0,0,.14);
     }
     .profile-avatar-circle {
-      background: linear-gradient(145deg, #3B8526, #2B661A);
+      background: var(--primary);
       border-width: 4px;
-      box-shadow: 0 0 0 1px var(--pp-line), 0 6px 16px -4px rgba(59, 133, 38, .35);
+      box-shadow: 0 0 0 1px var(--pp-line), 0 6px 16px -4px rgba(0, 189, 253, .35);
       transition: transform .25s var(--pp-ease), box-shadow .25s var(--pp-ease);
     }
-    .profile-avatar-circle:hover { transform: scale(1.03); box-shadow: 0 0 0 1px var(--pp-line), 0 10px 22px -6px rgba(59, 133, 38, .45); }
+    .profile-avatar-circle:hover { transform: scale(1.03); box-shadow: 0 0 0 1px var(--pp-line), 0 10px 22px -6px rgba(0, 189, 253, .45); }
     .avatar-cam-badge { transition: opacity .2s var(--pp-ease); backdrop-filter: blur(1px); }
     .profile-display-name { font-size: 1.4rem; letter-spacing: -.01em; }
     .profile-display-name:empty, .profile-display-name.is-loading { min-width: 160px; }
@@ -637,7 +641,7 @@
         </button>
         <a href="dashboard.html" class="navbar-brand">
           <div class="brand-icon"><img src="../icons/logo.PNG" alt="PrepTrack Logo"></div>
-          <span>PrepTrack</span>
+          <span>Prep<em>Track</em></span>
         </a>
       </div>
       <div class="navbar-user" style="display: flex; align-items: center; gap: var(--space-sm);">
@@ -740,7 +744,7 @@
           <div class="profile-hero-banner">
             <div class="profile-hero-brand">
               <img src="../icons/logo.PNG" alt="" onerror="this.style.display='none'">
-              <span>PrepTrack</span>
+              <span>Prep<em>Track</em></span>
             </div>
           </div>
 

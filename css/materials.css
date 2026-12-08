@@ -1283,7 +1283,7 @@
   left: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
   transition: transform 0.4s ease, opacity 0.2s;
 }
@@ -1496,12 +1496,12 @@
 }
 
 .post-action-btn.like-btn.liked svg {
-  fill: #22c55e;
-  stroke: #22c55e;
+  fill: #00BDFD;
+  stroke: #00BDFD;
 }
 
 .post-action-btn.like-btn.liked span {
-  color: #22c55e;
+  color: #00BDFD;
 }
 
 .share-label {

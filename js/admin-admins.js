@@ -120,7 +120,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         permsText = perms.map(p => p.replace(/^manage_/, '')).join(', ');
       }
 
-      let statusHtml = `<span class="status-badge status-active" style="background:rgba(16,185,129,0.15);color:#10b981;padding:4px 8px;border-radius:99px;font-size:12px;font-weight:600;">Active</span>`;
+      let statusHtml = `<span class="status-badge status-active" style="background:rgba(0, 189, 253,0.15);color:#00BDFD;padding:4px 8px;border-radius:99px;font-size:12px;font-weight:600;">Active</span>`;
       if (isBlocked) {
         statusHtml = `<span class="status-badge" style="background:rgba(239,68,68,0.15);color:#ef4444;padding:4px 8px;border-radius:99px;font-size:12px;font-weight:600;">Blocked</span>`;
       } else if (isSuperAdmin) {

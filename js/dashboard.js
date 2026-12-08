@@ -214,7 +214,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     Object.entries(subjectScores).forEach(([subject, score]) => {
       let fillColor = 'var(--border-light)';
-      if (score >= 70) fillColor = '#10B981';
+      if (score >= 70) fillColor = '#00BDFD';
       else if (score >= 50) fillColor = 'var(--primary)';
       else if (score > 0) fillColor = 'var(--warning)';
 
@@ -302,7 +302,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       overallProgress.style.strokeDashoffset = offset;
 
-      if (avgScore >= 70) overallProgress.style.stroke = '#10B981';
+      if (avgScore >= 70) overallProgress.style.stroke = '#00BDFD';
       else if (avgScore >= 50) overallProgress.style.stroke = 'var(--primary)';
       else overallProgress.style.stroke = 'var(--warning)';
     }

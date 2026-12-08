@@ -127,7 +127,10 @@
   .features-grid p {
     font-size: 11px;
   }
-
+
+
+
+
   /* Auth */
   .auth-page {
     flex-direction: column;
@@ -482,7 +485,10 @@
   .pricing-card.featured {
     transform: none;
   }
-
+
+
+
+
   /* Auth */
   .auth-right {
     display: none;
@@ -686,7 +692,8 @@
   .pricing-card.featured {
     transform: none;
   }
-
+
+
   /* Auth */
   .auth-right {
     display: none;
@@ -788,7 +795,8 @@
   .pricing-card.featured {
     transform: scale(1.03);
   }
-
+
+
   .stats-grid {
     grid-template-columns: repeat(4, 1fr);
   }
@@ -1081,17 +1089,17 @@
 
 .podium-item:nth-child(2) .podium-bar {
   height: 120px;
-  background: linear-gradient(180deg, #F59E0B, #D97706);
+  background: #F2C900;
 }
 
 .podium-item:nth-child(1) .podium-bar {
   height: 90px;
-  background: linear-gradient(180deg, #94A3B8, #64748B);
+  background: #00BDFD;
 }
 
 .podium-item:nth-child(3) .podium-bar {
   height: 70px;
-  background: linear-gradient(180deg, #D97706, #B45309);
+  background: #650506;
 }
 
 /* === Profile Page Responsive === */

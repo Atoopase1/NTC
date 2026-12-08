@@ -9,8 +9,8 @@
     var miniMapUrl = fullMapUrl + '?mini=1&v=4';
 
     var css = '' +
-    '.gm-cmap{--cmap-accent:#3B8526;--cmap-card:#ffffff;--cmap-bg3:#EAF2E7;--cmap-text:#162218;--cmap-text2:#526356;--cmap-border:#DCE6DA;position:fixed;top:34%;right:0;z-index:280;width:min(86vw,340px);transform:translateX(100%);transition:transform .35s cubic-bezier(.22,.9,.3,1);font-family:var(--font-family,"Inter",sans-serif)}' +
-    '[data-theme="dark"] .gm-cmap{--cmap-accent:#56BAF8;--cmap-card:#141E17;--cmap-bg3:#1C2B20;--cmap-text:#EEF4EE;--cmap-text2:#A4B8A8;--cmap-border:#253629}' +
+    '.gm-cmap{--cmap-accent:#00BDFD;--cmap-card:#ffffff;--cmap-bg3:#E6F6FE;--cmap-text:#0F1E26;--cmap-text2:#4A6270;--cmap-border:#D5E7F0;position:fixed;top:34%;right:0;z-index:280;width:min(86vw,340px);transform:translateX(100%);transition:transform .35s cubic-bezier(.22,.9,.3,1);font-family:var(--font-family,"Inter",sans-serif)}' +
+    '[data-theme="dark"] .gm-cmap{--cmap-accent:#00BDFD;--cmap-card:#111C26;--cmap-bg3:#182734;--cmap-text:#ECF6FC;--cmap-text2:#9CB4C4;--cmap-border:#223544}' +
     '.gm-cmap.open{transform:translateX(0)}' +
     '.gm-cmap.gm-hidden{transform:translateX(calc(100% + 56px))}' +
     '.gm-cmap-tab{position:absolute;left:-42px;top:0;width:42px;padding:0;border:2px solid var(--cmap-accent);border-right:0;cursor:pointer;background:linear-gradient(var(--cmap-accent),var(--cmap-accent)) 0 0/100% 44px no-repeat var(--cmap-card);color:var(--cmap-text);border-radius:18px 0 0 18px;box-shadow:-3px 3px 14px rgba(0,0,0,.22);display:flex;flex-direction:column;align-items:center;overflow:hidden;-webkit-tap-highlight-color:transparent}' +
