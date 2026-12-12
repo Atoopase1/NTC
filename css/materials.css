@@ -12,7 +12,10 @@
   gap: var(--space-md);
 }
 .materials-subject-select {
-  padding: 8px 16px;
+  padding: 9px 34px 9px 16px;
+  min-height: 40px;
+  height: auto;
+  line-height: 1.45;
   border-radius: var(--radius-full);
   border: 1px solid var(--border);
   background: var(--surface);
