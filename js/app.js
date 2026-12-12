@@ -4,9 +4,38 @@
 // ============================================
 
 document.addEventListener('DOMContentLoaded', () => {
-  // === Theme Management ===
+  // === Settings & Theme Management ===
   const themeToggle = document.getElementById('themeToggle');
   const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function getSettingsToggleSvg(isDark) {
+    return `
+      <svg viewBox="0 0 52 28" width="52" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect class="pt-switch-track" x="1.5" y="1.5" width="49" height="25" rx="12.5" />
+        <circle class="pt-switch-knob" cx="14" cy="14" r="9.5" />
+      </svg>
+    `;
+  }
+
+  function renderSettingsNavGear() {
+    if (!themeToggle) return;
+    themeToggle.setAttribute('aria-label', 'Settings');
+    themeToggle.setAttribute('title', 'Settings');
+    themeToggle.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';
+  }
+
+  function updateThemeIcon(isDark) {
+    renderSettingsNavGear();
+    const switchBtn = document.getElementById('ptDarkLightSwitchBtn');
+    const modeDesc = document.getElementById('ptThemeModeDesc');
+    if (switchBtn) {
+      switchBtn.setAttribute('aria-checked', isDark ? 'true' : 'false');
+      switchBtn.setAttribute('title', isDark ? 'Dark mode enabled (click for Light mode)' : 'Light mode enabled (click for Dark mode)');
+    }
+    if (modeDesc) {
+      modeDesc.textContent = isDark ? 'Dark mode is active' : 'Light mode is active';
+    }
+  }
 
   // Initialize theme
   function initTheme() {
@@ -34,22 +63,265 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Update icon based on theme
-  function updateThemeIcon(isDark) {
-    if (themeToggle) {
-      if (isDark) {
-        themeToggle.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
-      } else {
-        themeToggle.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+  const A11Y_STORAGE_KEY = 'preptrack_accessibility_v1';
+  const DEFAULT_A11Y = { scale: 'md', highContrast: false, comfortableReading: false, reduceMotion: false };
+
+  function loadA11yPrefs() {
+    try {
+      const raw = localStorage.getItem(A11Y_STORAGE_KEY);
+      return raw ? { ...DEFAULT_A11Y, ...JSON.parse(raw) } : { ...DEFAULT_A11Y };
+    } catch (e) {
+      return { ...DEFAULT_A11Y };
+    }
+  }
+
+  function saveA11yPrefs(prefs) {
+    try {
+      localStorage.setItem(A11Y_STORAGE_KEY, JSON.stringify(prefs));
+    } catch (e) {}
+  }
+
+  function applyA11yPrefs(prefs) {
+    const p = prefs || loadA11yPrefs();
+    const scale = ['sm', 'md', 'lg', 'xl'].includes(p.scale) ? p.scale : 'md';
+    document.documentElement.setAttribute('data-a11y-scale', scale);
+
+    if (p.highContrast) document.body.setAttribute('data-a11y-contrast', 'true');
+    else document.body.removeAttribute('data-a11y-contrast');
+
+    if (p.comfortableReading) document.body.setAttribute('data-a11y-reading', 'true');
+    else document.body.removeAttribute('data-a11y-reading');
+
+    if (p.reduceMotion) document.body.setAttribute('data-a11y-reduce-motion', 'true');
+    else document.body.removeAttribute('data-a11y-reduce-motion');
+
+    // Sync Settings Modal UI if open
+    document.querySelectorAll('#ptSettingsModal .pt-text-size-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.scale === scale);
+    });
+    const hcBtn = document.getElementById('ptA11yContrastBtn');
+    const rdBtn = document.getElementById('ptA11yReadingBtn');
+    const rmBtn = document.getElementById('ptA11yMotionBtn');
+    if (hcBtn) hcBtn.setAttribute('aria-checked', p.highContrast ? 'true' : 'false');
+    if (rdBtn) rdBtn.setAttribute('aria-checked', p.comfortableReading ? 'true' : 'false');
+    if (rmBtn) rmBtn.setAttribute('aria-checked', p.reduceMotion ? 'true' : 'false');
+  }
+
+  function ensureSettingsModal() {
+    let modal = document.getElementById('ptSettingsModal');
+    if (modal) return modal;
+
+    const isInPages = window.location.pathname.includes('/pages/');
+    const profileHref = isInPages ? 'profile.html' : 'pages/profile.html';
+    const isDarkNow = document.body.hasAttribute('data-theme');
+    const prefs = loadA11yPrefs();
+
+    modal = document.createElement('div');
+    modal.id = 'ptSettingsModal';
+    modal.className = 'pt-settings-backdrop';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'ptSettingsTitle');
+    modal.innerHTML = `
+      <div class="pt-settings-dialog">
+        <div class="pt-settings-header">
+          <h2 class="pt-settings-title" id="ptSettingsTitle">
+            <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            Settings
+          </h2>
+          <button type="button" class="pt-settings-close" id="ptSettingsCloseBtn" aria-label="Close Settings">&times;</button>
+        </div>
+        <div class="pt-settings-body">
+          <div>
+            <div class="pt-settings-group-label">Appearance (Light / Dark)</div>
+            <div class="pt-setting-row">
+              <div class="pt-setting-info">
+                <strong>Dark / Light Mode</strong>
+                <span id="ptThemeModeDesc">${isDarkNow ? 'Dark mode is active' : 'Light mode is active'}</span>
+              </div>
+              <button type="button" role="switch" id="ptDarkLightSwitchBtn" class="pt-pill-toggle" aria-checked="${isDarkNow ? 'true' : 'false'}" aria-label="Toggle Dark and Light Mode">
+                ${getSettingsToggleSvg(isDarkNow)}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div class="pt-settings-group-label">Accessibility (Reading &amp; Display Options)</div>
+            <div class="pt-setting-list">
+              <div class="pt-setting-row">
+                <div class="pt-setting-info">
+                  <strong>Text Size</strong>
+                  <span>Adjust base reading size across pages</span>
+                </div>
+                <div class="pt-text-size-group" role="group" aria-label="Text size">
+                  <button type="button" class="pt-text-size-btn ${prefs.scale === 'sm' ? 'active' : ''}" data-scale="sm">Small</button>
+                  <button type="button" class="pt-text-size-btn ${prefs.scale === 'md' ? 'active' : ''}" data-scale="md">Default</button>
+                  <button type="button" class="pt-text-size-btn ${prefs.scale === 'lg' ? 'active' : ''}" data-scale="lg">Large</button>
+                  <button type="button" class="pt-text-size-btn ${prefs.scale === 'xl' ? 'active' : ''}" data-scale="xl">XL</button>
+                </div>
+              </div>
+
+              <div class="pt-setting-row">
+                <div class="pt-setting-info">
+                  <strong>Comfortable Reading Spacing</strong>
+                  <span>Wider line height and word spacing</span>
+                </div>
+                <button type="button" role="switch" id="ptA11yReadingBtn" class="pt-pill-toggle" aria-checked="${prefs.comfortableReading ? 'true' : 'false'}" aria-label="Toggle Comfortable Reading Spacing">
+                  ${getSettingsToggleSvg(prefs.comfortableReading)}
+                </button>
+              </div>
+
+              <div class="pt-setting-row">
+                <div class="pt-setting-info">
+                  <strong>High Contrast Display</strong>
+                  <span>Sharper text, borders, and focus outlines</span>
+                </div>
+                <button type="button" role="switch" id="ptA11yContrastBtn" class="pt-pill-toggle" aria-checked="${prefs.highContrast ? 'true' : 'false'}" aria-label="Toggle High Contrast Display">
+                  ${getSettingsToggleSvg(prefs.highContrast)}
+                </button>
+              </div>
+
+              <div class="pt-setting-row">
+                <div class="pt-setting-info">
+                  <strong>Reduce Motion</strong>
+                  <span>Minimize animations and page transitions</span>
+                </div>
+                <button type="button" role="switch" id="ptA11yMotionBtn" class="pt-pill-toggle" aria-checked="${prefs.reduceMotion ? 'true' : 'false'}" aria-label="Toggle Reduce Motion">
+                  ${getSettingsToggleSvg(prefs.reduceMotion)}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-settings-footer">
+            <button type="button" class="pt-reset-a11y-btn" id="ptResetA11yBtn">Reset Reading Defaults</button>
+            <a href="${profileHref}" class="pt-settings-link" style="padding:7px 12px;">
+              <span>Profile Settings</span>
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left:6px;"><polyline points="9 18 15 12 9 6"/></svg>
+            </a>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    modal.querySelector('#ptSettingsCloseBtn').addEventListener('click', closeSettingsModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeSettingsModal();
+    });
+    modal.querySelector('#ptDarkLightSwitchBtn').addEventListener('click', toggleTheme);
+
+    modal.querySelectorAll('.pt-text-size-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const current = loadA11yPrefs();
+        current.scale = btn.dataset.scale;
+        saveA11yPrefs(current);
+        applyA11yPrefs(current);
+      });
+    });
+
+    modal.querySelector('#ptA11yReadingBtn').addEventListener('click', () => {
+      const current = loadA11yPrefs();
+      current.comfortableReading = !current.comfortableReading;
+      saveA11yPrefs(current);
+      applyA11yPrefs(current);
+    });
+
+    modal.querySelector('#ptA11yContrastBtn').addEventListener('click', () => {
+      const current = loadA11yPrefs();
+      current.highContrast = !current.highContrast;
+      saveA11yPrefs(current);
+      applyA11yPrefs(current);
+    });
+
+    modal.querySelector('#ptA11yMotionBtn').addEventListener('click', () => {
+      const current = loadA11yPrefs();
+      current.reduceMotion = !current.reduceMotion;
+      saveA11yPrefs(current);
+      applyA11yPrefs(current);
+    });
+
+    modal.querySelector('#ptResetA11yBtn').addEventListener('click', () => {
+      const reset = { ...DEFAULT_A11Y };
+      saveA11yPrefs(reset);
+      applyA11yPrefs(reset);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal.classList.contains('active')) closeSettingsModal();
+    });
+
+    return modal;
+  }
+
+  function openSettingsModal() {
+    const modal = ensureSettingsModal();
+    updateThemeIcon(document.body.hasAttribute('data-theme'));
+    applyA11yPrefs(loadA11yPrefs());
+    modal.classList.add('active');
+  }
+
+  function closeSettingsModal() {
+    const modal = document.getElementById('ptSettingsModal');
+    if (modal) modal.classList.remove('active');
+  }
+
+  window.openSettingsModal = openSettingsModal;
+  window.closeSettingsModal = closeSettingsModal;
+  window.togglePrepTrackTheme = toggleTheme;
+
+  if (themeToggle) {
+    themeToggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      openSettingsModal();
+    });
+  }
+
+  function injectSettingsTriggers() {
+    const dropdownMenu = document.getElementById('userDropdownMenu');
+    if (dropdownMenu && !dropdownMenu.querySelector('.pt-dropdown-settings')) {
+      const settingsItem = document.createElement('a');
+      settingsItem.href = '#';
+      settingsItem.className = 'dropdown-item pt-dropdown-settings';
+      settingsItem.innerHTML = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        Settings
+      `;
+      settingsItem.addEventListener('click', (e) => {
+        e.preventDefault();
+        dropdownMenu.classList.remove('active', 'open');
+        openSettingsModal();
+      });
+      const firstDivider = dropdownMenu.querySelector('.dropdown-divider');
+      if (firstDivider) dropdownMenu.insertBefore(settingsItem, firstDivider);
+      else dropdownMenu.appendChild(settingsItem);
+    }
+
+    const sidebarNav = document.querySelector('.sidebar-nav');
+    if (sidebarNav && !sidebarNav.querySelector('.pt-sidebar-settings-link')) {
+      const profileLink = sidebarNav.querySelector('a[href="profile.html"]');
+      const targetContainer = profileLink ? profileLink.closest('.sidebar-section') : sidebarNav.querySelector('.sidebar-section');
+      if (targetContainer) {
+        const sLink = document.createElement('a');
+        sLink.href = '#';
+        sLink.className = 'sidebar-link pt-sidebar-settings-link';
+        sLink.innerHTML = `
+          <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></span>
+          Settings
+        `;
+        sLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          openSettingsModal();
+        });
+        if (profileLink) profileLink.insertAdjacentElement('afterend', sLink);
+        else targetContainer.appendChild(sLink);
       }
     }
   }
 
-  if (themeToggle) {
-    themeToggle.addEventListener('click', toggleTheme);
-  }
-
   initTheme();
+  applyA11yPrefs(loadA11yPrefs());
 
   // Listen for system theme changes
   prefersDark.addEventListener('change', (e) => {
@@ -397,6 +669,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   }
+
+  injectSettingsTriggers();
 
   // === Intersection Observer for scroll animations ===
   const revealElements = document.querySelectorAll('.reveal, .reveal-left, .reveal-right');
