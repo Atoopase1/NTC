@@ -765,25 +765,35 @@ body[data-theme="dark"] .navbar-actions .btn-ghost {
   color: #FFFFFF;
 }
 
-/* Theme Toggle */
+/* Settings / Theme Trigger (slightly larger, completely borderless dual-gear icon) */
 .theme-toggle {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-full);
-  display: flex;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 0 !important;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--surface-hover);
-  color: var(--text-light);
-  transition: all var(--transition-fast);
-  border: 1px solid var(--border);
-  font-size: var(--text-lg);
+  background: transparent !important;
+  color: var(--text);
+  transition: color var(--transition-fast), transform var(--transition-fast);
+  border: none !important;
+  box-shadow: none !important;
+  cursor: pointer;
 }
 
 .theme-toggle:hover {
-  background: var(--primary-ghost);
+  background: transparent !important;
   color: var(--primary);
-  border-color: var(--primary);
+  border: none !important;
+  box-shadow: none !important;
+  transform: scale(1.08);
+}
+
+.theme-toggle svg {
+  width: 28px;
+  height: 28px;
+  display: block;
 }
 
 /* Mobile Menu Toggle */
@@ -3934,9 +3944,9 @@ body:not([data-theme="dark"]) .hero-laptop-img {
 
 /* Custom Pill Toggle Switch matching uploaded toggle icon */
 .pt-pill-toggle {
-  background: #000000;
+  background: transparent !important;
   border: none;
-  padding: 6px;
+  padding: 0;
   border-radius: 999px;
   cursor: pointer;
   display: inline-flex;
@@ -3944,7 +3954,7 @@ body:not([data-theme="dark"]) .hero-laptop-img {
   justify-content: center;
   flex-shrink: 0;
   line-height: 0;
-  transition: background-color 0.22s ease, transform 0.12s ease;
+  transition: transform 0.12s ease;
 }
 
 .pt-pill-toggle:hover {
@@ -3980,7 +3990,7 @@ body:not([data-theme="dark"]) .hero-laptop-img {
 }
 
 .pt-pill-toggle[aria-checked="false"] {
-  background: #f1f5f9;
+  background: transparent !important;
 }
 
 .pt-pill-toggle[aria-checked="false"] .pt-switch-track {
