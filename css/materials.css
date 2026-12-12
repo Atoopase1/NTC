@@ -828,21 +828,421 @@
   right: var(--space-md);
 }
 
-/* PDF Viewer */
-.pdf-viewer-body {
+/* Integrated PDF & Document Reader */
+.doc-reader-header {
+  height: auto;
+  min-height: 58px;
+  padding: 8px var(--space-md);
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.doc-reader-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.doc-reader-title-meta {
+  min-width: 0;
+}
+
+.doc-reader-title-meta .viewer-title {
+  max-width: 100%;
+  margin: 0;
+}
+
+.doc-reader-subtitle {
+  font-size: 11px;
+  color: var(--text-light);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doc-reader-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.doc-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 99px;
+  background: var(--background);
+  border: 1px solid var(--border);
+}
+
+.doc-tool-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.doc-tool-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--primary);
+}
+
+.doc-tool-btn.active {
+  background: var(--primary-ghost);
+  color: var(--primary);
+}
+
+.doc-tool-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.doc-page-input {
+  width: 44px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+.doc-page-total {
+  font-size: 12px;
+  color: var(--text-light);
+  padding-right: 6px;
+  white-space: nowrap;
+}
+
+.doc-zoom-select {
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  padding: 0 4px;
+}
+
+.doc-search-bar {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px var(--space-md);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.doc-search-input {
   flex: 1;
-  background: #525659;
+  min-width: 180px;
+  max-width: 360px;
+  padding: 7px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.doc-search-input:focus {
+  border-color: var(--primary);
+}
+
+.doc-search-count {
+  font-size: 12px;
+  color: var(--text-light);
+  min-width: 72px;
+}
+
+.doc-reader-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+  background: #3f444a;
+}
+
+.pdf-thumbnails-panel {
+  width: 0;
+  overflow: hidden;
+  background: #23272c;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  transition: width 0.2s ease;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pdf-thumbnails-panel.open {
+  width: 200px;
   overflow-y: auto;
+}
+
+.pdf-thumbnails-list {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+
+.pdf-thumb-item {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: var(--space-lg);
+  gap: 6px;
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11px;
+  font-weight: 600;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.pdf-thumb-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pdf-thumb-item.active {
+  border-color: var(--primary);
+  background: rgba(0, 189, 253, 0.14);
+  color: #fff;
+}
+
+.pdf-thumb-item canvas {
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+}
+
+@media (max-width: 767px) {
+  .pdf-thumbnails-panel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 30;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.45);
+  }
+  .pdf-thumbnails-panel.open {
+    width: 170px;
+  }
+}
+
+.pdf-viewer-body {
+  flex: 1;
+  background: #484c52;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-md);
   gap: var(--space-md);
+  -webkit-overflow-scrolling: touch;
 }
 
 .pdf-page-container {
-  box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+  position: relative;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
   background: white;
+  flex-shrink: 0;
+}
+
+.pdf-page-canvas {
+  display: block;
+}
+
+.pdf-page-badge {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  background: rgba(15, 23, 42, 0.65);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 99px;
+  pointer-events: none;
+}
+
+/* PDF.js Text Layer for selection & search highlight */
+.pdf-page-container .textLayer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  opacity: 0.28;
+  line-height: 1.0;
+  text-size-adjust: none;
+}
+
+.pdf-page-container .textLayer span {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdf-search-highlight {
+  background: rgba(250, 204, 21, 0.85);
+  color: transparent;
+  border-radius: 2px;
+}
+
+.pdf-search-highlight.active {
+  background: rgba(249, 115, 22, 0.95);
+  outline: 2px solid #ea580c;
+}
+
+/* Google Drive Embedded Reader inside PrepTrack */
+.drive-viewer-container {
+  flex: 1;
+  position: relative;
+  display: none;
+  flex-direction: column;
+  background: #1e293b;
+  width: 100%;
+  height: 100%;
+}
+
+.drive-viewer-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  flex: 1;
+  background: #ffffff;
+  display: block;
+}
+
+.drive-viewer-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  background: var(--background);
+  color: var(--text);
+  z-index: 15;
+  gap: 10px;
+}
+
+.drive-viewer-overlay p {
+  max-width: 460px;
+  color: var(--text-light);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.drive-toolbar-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.doc-reader-loading,
+.doc-reader-error {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px 20px;
+  color: #f8fafc;
+  gap: 10px;
+}
+
+.doc-reader-error p {
+  color: rgba(248, 250, 252, 0.78);
+  font-size: var(--text-sm);
+  max-width: 420px;
+}
+
+/* Card Badges for Categories & Google Drive Previews */
+.mat-category-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(0, 189, 253, 0.1);
+  color: var(--primary);
+}
+
+.mat-drive-preview-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  width: 100%;
+  padding: 16px;
+  text-align: center;
+  position: relative;
+}
+
+.mat-drive-preview-badge img.mat-drive-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.92;
+}
+
+.mat-drive-type-chip {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 4;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  backdrop-filter: blur(4px);
 }
 
 /* Text Reader */

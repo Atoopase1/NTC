@@ -8,10 +8,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   const searchInput = document.getElementById('searchMaterials');
   const filterBtns = document.querySelectorAll('.filter-btn');
   const subjectFilter = document.getElementById('subjectFilter');
+  const categoryFilter = document.getElementById('categoryFilter');
   const yearFilter = document.getElementById('yearFilter');
   const mainEl = document.querySelector('main.dashboard-main');
   const isPastQuestions = !!(mainEl && mainEl.dataset.materialsMode === 'past-questions');
   const SAVED_STORAGE_KEY = isPastQuestions ? 'preptrack_saved_past_questions' : 'preptrack_saved_materials';
+  const defaultCategory = isPastQuestions ? 'Past Questions' : 'Lesson Materials';
   
   let allMaterials = [];
   let savedIds = JSON.parse(localStorage.getItem(SAVED_STORAGE_KEY) || '[]');
@@ -36,6 +38,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('.close-modal').forEach(btn => {
     btn.addEventListener('click', () => {
       const modal = btn.closest('.viewer-modal');
+      if (modal && modal.id === 'modalPdf' && window.PrepTrackReader) {
+        window.PrepTrackReader.close();
+        return;
+      }
       if (modal) modal.classList.remove('active');
       // Reset image panels when closing image viewer
       if (window._resetImagePanels) window._resetImagePanels();
@@ -58,6 +64,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (e.key === 'Escape') {
       const activeModal = document.querySelector('.viewer-modal.active');
       if (activeModal) {
+        if (activeModal.id === 'modalPdf' && window.PrepTrackReader) {
+          window.PrepTrackReader.close();
+          return;
+        }
         activeModal.classList.remove('active');
         if (window._resetImagePanels) window._resetImagePanels();
         const container = document.getElementById('videoPlayerContainer');
@@ -132,8 +142,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch(e) { console.warn('Comments table not ready yet:', e.message); allComments = []; }
         
         populateSubjectFilter(allMaterials);
+        populateCategoryFilter(allMaterials);
         populateYearFilter(allMaterials);
         renderGrid(allMaterials);
+
+        const targetPostId = new URLSearchParams(window.location.search).get('post');
+        if (targetPostId) {
+          setTimeout(() => {
+            const targetEl = document.getElementById(`post-${targetPostId}`);
+            if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 200);
+        }
       } else {
         throw new Error('Supabase DB not initialized');
       }
@@ -160,6 +179,28 @@ document.addEventListener('DOMContentLoaded', async () => {
       option.textContent = subject;
       subjectFilter.appendChild(option);
     });
+  }
+
+  function populateCategoryFilter(materials) {
+    if (!categoryFilter) return;
+    const baseCategories = (window.PrepTrackDocs && window.PrepTrackDocs.RESOURCE_CATEGORIES)
+      ? window.PrepTrackDocs.RESOURCE_CATEGORIES.filter(c => c !== 'Past Questions')
+      : ['Lesson Materials', 'Lecture Notes', 'Handouts', 'Assignments', 'Reference Materials', 'Other'];
+    const cats = new Set(baseCategories);
+    materials.forEach(m => {
+      if (m.category && m.category !== 'Past Questions') cats.add(m.category);
+    });
+    const current = categoryFilter.value || 'all';
+    categoryFilter.innerHTML = '<option value="all">All Categories</option>';
+    Array.from(cats).forEach(cat => {
+      const option = document.createElement('option');
+      option.value = cat;
+      option.textContent = cat;
+      categoryFilter.appendChild(option);
+    });
+    if (Array.from(categoryFilter.options).some(o => o.value === current)) {
+      categoryFilter.value = current;
+    }
   }
 
   function populateYearFilter(materials) {
@@ -212,10 +253,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    // Build a safe lookup map for video URLs (avoids breaking onclick with special chars)
+    // Build safe lookup maps for materials & video URLs
     window._videoUrlMap = window._videoUrlMap || {};
+    window._materialItemMap = window._materialItemMap || {};
 
     materialsGrid.innerHTML = items.map(item => {
+      window._materialItemMap[item.id] = item;
       const isSaved = savedIds.includes(item.id);
       const bookmarkClass = isSaved ? 'saved' : '';
       const bookmarkIcon = isSaved ? 
@@ -223,16 +266,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>`;
 
       let cardHtml = '';
+      const isDriveDoc = item.source_type === 'google_drive' ||
+        !!(item.drive_url && /drive\.google\.com|docs\.google\.com/i.test(item.drive_url)) ||
+        !!(item.media_url && /drive\.google\.com|docs\.google\.com/i.test(item.media_url));
       let type = (item.media_type || 'text').toLowerCase();
       
-      // Auto-detect images or PDFs stored as text in DB
-      if (type === 'text' && item.media_url) {
+      // Auto-detect images, PDFs, or Google Drive links stored in DB
+      if (isDriveDoc) {
+        type = 'pdf';
+      } else if (type === 'text' && item.media_url) {
         if (item.media_url.match(/\.(jpeg|jpg|gif|png|webp|svg|bmp)(\?.*)?$/i)) {
           type = 'image';
         } else if (item.media_url.match(/\.pdf(\?.*)?$/i)) {
           type = 'pdf';
         }
       }
+      const itemCategory = item.category || defaultCategory;
+      const categoryBadgeHtml = itemCategory ? `<span class="mat-category-pill">${itemCategory}</span>` : '';
       const yearBadgeHtml = item.year ? `<span class="mat-meta-item" style="background:var(--primary-ghost);color:var(--primary);padding:2px 8px;border-radius:99px;font-weight:700;">${item.year}</span>` : '';
       
       // Bookmark button HTML
@@ -256,7 +306,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#718096" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
                   <span class="share-label">Share</span>
                 </button>
-                ${item.media_url ? `
+                ${(item.media_url && !isDriveDoc) ? `
                 <button class="post-action-btn download-btn" onclick="event.stopPropagation(); window.downloadMedia('${item.media_url}', '${(item.title || 'download').replace(/'/g, "\\'")}')" title="Download">
                   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#718096" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 </button>
@@ -293,7 +343,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
             <div class="post-content-wrapper">
               <h3 class="post-title">${item.title || item.subtopic}</h3>
-              ${(item.subject || item.year) ? `<div class="mat-meta-row" style="margin-bottom:6px;">${item.subject ? `<span class="mat-meta-item">${item.subject}</span>` : ''}${yearBadgeHtml}</div>` : ''}
+              ${(item.subject || item.year || itemCategory) ? `<div class="mat-meta-row" style="margin-bottom:6px;flex-wrap:wrap;">${item.subject ? `<span class="mat-meta-item">${item.subject}</span>` : ''}${categoryBadgeHtml}${yearBadgeHtml}</div>` : ''}
               ${caption ? `
               <div class="post-caption-row">
                 <span class="post-caption-text" id="caption-${item.id}">${caption}</span>
@@ -327,7 +377,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
             <div class="feed-content-wrap post-content-wrapper">
               <h3 class="feed-title post-title">${item.title || item.subtopic}</h3>
-              <div class="mat-media-meta" style="color:var(--text-muted); font-size:0.8rem; font-weight:600; margin-bottom: 8px;">${item.subject || 'Resource'}</div>
+              <div class="mat-meta-row" style="margin-bottom:8px;flex-wrap:wrap;">
+                <span class="mat-meta-item">${item.subject || 'Resource'}</span>
+                ${categoryBadgeHtml}
+                ${yearBadgeHtml}
+              </div>
               ${caption ? `
               <div class="feed-caption-row post-caption-row" style="margin-bottom:0;">
                 <span class="feed-caption-text post-caption-text" id="caption-${item.id}">${caption}</span>
@@ -340,17 +394,43 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
       }
       else if (type === 'pdf' || type === 'document') {
-        cardHtml = `
-          <div class="mat-card mat-pdf-card social-post" id="post-${item.id}" onclick="openPdf('${item.media_url}', '${(item.title || item.subtopic).replace(/'/g, "\\'")}')">
-            ${btnHtml}
+        const parsedDrive = isDriveDoc && window.PrepTrackDocs
+          ? window.PrepTrackDocs.parseGoogleDriveUrl(item.drive_url || item.media_url || '')
+          : null;
+        const driveDocType = item.drive_doc_type || (parsedDrive && parsedDrive.driveDocType) || 'pdf';
+        const driveLabel = driveDocType === 'doc' ? 'Google Docs' : driveDocType === 'slides' ? 'Google Slides' : 'Drive PDF';
+        const driveThumb = parsedDrive && parsedDrive.thumbnailUrl ? parsedDrive.thumbnailUrl : null;
+
+        const previewHtml = isDriveDoc
+          ? `
+            <div class="mat-pdf-preview mat-drive-preview" style="padding-top:0;">
+              <div class="mat-drive-preview-badge">
+                <span class="mat-drive-type-chip">${driveLabel}</span>
+                ${driveThumb ? `<img class="mat-drive-thumb" src="${driveThumb}" alt="${item.title || 'Document preview'}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">` : ''}
+                <div style="color:var(--primary);opacity:0.85;">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                </div>
+                <span style="font-size:12px;font-weight:600;color:var(--text-light);">Open in PrepTrack Reader</span>
+              </div>
+            </div>
+          `
+          : `
             <div class="mat-pdf-preview" data-pdf="${item.media_url}">
               <canvas class="mat-pdf-canvas"></canvas>
             </div>
+          `;
+
+        cardHtml = `
+          <div class="mat-card mat-pdf-card social-post" id="post-${item.id}" onclick="openDocumentById('${item.id}')">
+            ${btnHtml}
+            ${previewHtml}
             <div class="mat-pdf-info post-content-wrapper">
               <h3 class="mat-pdf-title post-title">${item.title || item.subtopic}</h3>
-              <div class="mat-meta-row">
-                <span class="mat-meta-item"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg> PDF</span>
-                <span class="mat-meta-item page-count-span">...</span>
+              <div class="mat-meta-row" style="flex-wrap:wrap;">
+                <span class="mat-meta-item"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg> ${isDriveDoc ? driveLabel : 'PDF'}</span>
+                ${!isDriveDoc ? '<span class="mat-meta-item page-count-span">...</span>' : ''}
+                ${item.subject ? `<span class="mat-meta-item">${item.subject}</span>` : ''}
+                ${categoryBadgeHtml}
                 ${yearBadgeHtml}
               </div>
               ${actionsHtml}
@@ -367,12 +447,15 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div class="mat-card mat-text-card social-post" id="post-${item.id}" onclick="openText('${item.id}')">
             ${btnHtml}
             <div class="post-content-wrapper">
-              <div class="mat-text-badge"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg> Article</div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:var(--space-md);">
+                <div class="mat-text-badge" style="margin-bottom:0;"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg> Article</div>
+                ${categoryBadgeHtml}
+              </div>
               <h3 class="mat-text-title post-title">${item.title || item.subtopic}</h3>
               <p class="mat-text-snippet" id="snippet-${item.id}">${content}</p>
               <button class="post-more-btn" id="readmore-${item.id}" onclick="event.stopPropagation(); window.openText('${item.id}')" style="display:none; margin-bottom:var(--space-md);">More</button>
               <div class="mat-text-footer">
-                <div class="mat-meta-row">
+                <div class="mat-meta-row" style="flex-wrap:wrap;">
                   <span>${readTime}</span>
                   <span>•</span>
                   <span>${item.subject || 'General'}</span>
@@ -971,54 +1054,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     modals.text.classList.add('active');
   };
 
-  let currentPdfDoc = null;
-  let currentPdfRenderToken = 0;
-  
-  window.openPdf = async (url, title) => {
-    document.getElementById('modalPdfTitle').textContent = title || 'PDF Document';
-    const downloadBtn = document.getElementById('pdfDownloadBtn');
-    if (downloadBtn) downloadBtn.dataset.url = url;
-    modals.pdf.classList.add('active');
-    
-    const container = document.getElementById('pdfContainer');
-    container.innerHTML = '<div class="spinner spinner-lg" style="margin: 50px auto;"></div>';
-    const token = ++currentPdfRenderToken;
-    
-    try {
-      if (!window.pdfjsLib) throw new Error("PDF Library not loaded");
-      currentPdfDoc = await pdfjsLib.getDocument(url).promise;
-      if (token !== currentPdfRenderToken) return;
-      container.innerHTML = '';
-      for (let pageNum = 1; pageNum <= currentPdfDoc.numPages; pageNum++) {
-        if (token !== currentPdfRenderToken) return;
-        await renderPdfPage(pageNum, container);
-      }
-    } catch (e) {
-      container.innerHTML = `<p style="color:var(--danger)">Failed to load PDF. <a href="${url}" target="_blank" style="text-decoration:underline;">Click here to download</a>.</p>`;
+  window.openDocumentById = (id) => {
+    const item = (window._materialItemMap && window._materialItemMap[id]) || allMaterials.find(m => String(m.id) === String(id));
+    if (!item) return;
+    if (window.PrepTrackReader && window.PrepTrackReader.openDocument) {
+      window.PrepTrackReader.openDocument(item);
+    } else {
+      window.openPdf(item.media_url, item.title || item.subtopic);
     }
   };
 
-  async function renderPdfPage(num, container) {
-    if (!currentPdfDoc) return;
-    const target = container || document.getElementById('pdfContainer');
-    
-    const page = await currentPdfDoc.getPage(num);
-    const viewport = page.getViewport({scale: 1.5}); // Large readable scale
-    
-    const wrapper = document.createElement('div');
-    wrapper.className = 'pdf-page-container';
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    canvas.height = viewport.height;
-    canvas.width = viewport.width;
-    canvas.style.maxWidth = '100%';
-    canvas.style.height = 'auto';
-    canvas.style.display = 'block';
-    
-    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
-    wrapper.appendChild(canvas);
-    target.appendChild(wrapper);
-  }
+  window.openPdf = async (url, title) => {
+    if (window.PrepTrackReader && window.PrepTrackReader.openDocument) {
+      window.PrepTrackReader.openDocument(url, title);
+    }
+  };
 
   window.toggleSave = (id) => {
     const index = savedIds.indexOf(id);
@@ -1291,9 +1341,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!isAdmin) return;
     if (!confirm('Are you sure you want to delete this post?')) return;
     const item = allMaterials.find(m => m.id === postId);
+    const storageTarget = item && item.source_type !== 'google_drive' ? (item.storage_path || item.media_url) : null;
     const deleteFn = isPastQuestions ? window.supaDB && window.supaDB.deletePastQuestion : window.supaDB && window.supaDB.deleteLesson;
     if (window.supaDB && deleteFn) {
-      const { error } = await deleteFn(postId, item && item._storage);
+      const { error } = await (isPastQuestions ? deleteFn(postId, item && item._storage, storageTarget) : deleteFn(postId, storageTarget));
       if (!error) {
         allMaterials = allMaterials.filter(m => m.id !== postId);
         applyFilters();
@@ -1309,12 +1360,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   function applyFilters() {
     const query = searchInput.value.toLowerCase();
     const selectedSubject = subjectFilter ? subjectFilter.value : 'all';
+    const selectedCategory = categoryFilter ? categoryFilter.value : 'all';
     const selectedYear = yearFilter ? yearFilter.value : 'all';
     
     const filtered = allMaterials.filter(item => {
       // Filter by type
+      const isDriveDoc = item.source_type === 'google_drive' ||
+        !!(item.drive_url && /drive\.google\.com|docs\.google\.com/i.test(item.drive_url)) ||
+        !!(item.media_url && /drive\.google\.com|docs\.google\.com/i.test(item.media_url));
       let type = (item.media_type || 'text').toLowerCase();
-      if (type === 'text' && item.media_url) {
+      if (isDriveDoc) {
+        type = 'pdf';
+      } else if (type === 'text' && item.media_url) {
         if (item.media_url.match(/\.(jpeg|jpg|gif|png|webp|svg|bmp)(\?.*)?$/i)) {
           type = 'image';
         } else if (item.media_url.match(/\.pdf(\?.*)?$/i)) {
@@ -1324,7 +1381,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       
       let matchesType = true;
       
-      if (currentFilter === 'pdfs') matchesType = (type === 'pdf' || type === 'document');
+      if (currentFilter === 'pdfs') matchesType = (type === 'pdf' || type === 'document' || item.source_type === 'pdf_upload' || isDriveDoc);
       else if (currentFilter === 'images') matchesType = (type === 'image');
       else if (currentFilter === 'videos') matchesType = (type === 'video');
       else if (currentFilter === 'text') matchesType = (type === 'text' || !item.media_type);
@@ -1336,6 +1393,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         matchesSubject = (item.subject === selectedSubject);
       }
 
+      // Filter by category
+      let matchesCategory = true;
+      if (selectedCategory !== 'all') {
+        matchesCategory = ((item.category || defaultCategory) === selectedCategory);
+      }
+
       // Filter by year
       let matchesYear = true;
       if (selectedYear !== 'all') {
@@ -1343,10 +1406,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       // Filter by search
-      const textToSearch = `${item.title} ${item.subtopic} ${item.description} ${item.content} ${item.subject} ${item.year || ''}`.toLowerCase();
+      const textToSearch = `${item.title} ${item.subtopic} ${item.description} ${item.content} ${item.subject} ${item.category || ''} ${item.year || ''}`.toLowerCase();
       const matchesSearch = textToSearch.includes(query);
 
-      return matchesType && matchesSearch && matchesSubject && matchesYear;
+      return matchesType && matchesSearch && matchesSubject && matchesCategory && matchesYear;
     });
 
     renderGrid(filtered);
@@ -1364,6 +1427,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   searchInput.addEventListener('input', applyFilters);
   if (subjectFilter) {
     subjectFilter.addEventListener('change', applyFilters);
+  }
+  if (categoryFilter) {
+    categoryFilter.addEventListener('change', applyFilters);
   }
   if (yearFilter) {
     yearFilter.addEventListener('change', applyFilters);

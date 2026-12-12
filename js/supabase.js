@@ -940,30 +940,121 @@ window.supaAuth = {
 
 // --- Lesson CRUD & File Upload --- //
 
+let _lessonsExtendedColsSupported = null;
+let _pqExtendedColsSupported = null;
+
+function isMissingColumnError(error) {
+  if (!error) return false;
+  const msg = String(error.message || error.details || error.hint || '').toLowerCase();
+  const code = String(error.code || '');
+  return code === '42703' || code === 'PGRST204' ||
+    (msg.includes('column') && (msg.includes('does not exist') || msg.includes('could not find')));
+}
+
+function extractStoragePath(storagePathOrUrl) {
+  if (!storagePathOrUrl) return null;
+  const str = String(storagePathOrUrl).trim();
+  const marker = '/storage/v1/object/public/lesson-materials/';
+  const idx = str.indexOf(marker);
+  if (idx !== -1) {
+    return decodeURIComponent(str.slice(idx + marker.length).split('?')[0]);
+  }
+  if (!/^https?:\/\//i.test(str)) {
+    return str;
+  }
+  return null;
+}
+
 /**
- * Upload a lesson file to Supabase Storage
+ * Delete a file from the lesson-materials storage bucket
  */
-async function uploadLessonFile(file, subject) {
+async function deleteStorageFile(storagePathOrUrl) {
+  try {
+    if (!supabaseClient) return { error: null };
+    const path = extractStoragePath(storagePathOrUrl);
+    if (!path) return { error: null };
+    const { error } = await supabaseClient.storage
+      .from('lesson-materials')
+      .remove([path]);
+    if (error) console.warn('Storage cleanup warning:', error.message || error);
+    return { error: error || null };
+  } catch (error) {
+    console.warn('Storage cleanup error:', error);
+    return { error };
+  }
+}
+
+/**
+ * Upload a lesson/resource file to Supabase Storage with real progress tracking.
+ */
+async function uploadLessonFile(file, subject, onProgress) {
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
-    const ext = file.name.split('.').pop();
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const filePath = `${subject.replace(/\s+/g, '_')}/${Date.now()}_${safeName}`;
+    const folder = (subject || 'General').replace(/[^a-zA-Z0-9/_-]/g, '_');
+    const filePath = `${folder}/${Date.now()}_${safeName}`;
+    const contentType = file.type || (safeName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
 
-    const { data, error } = await supabaseClient.storage
-      .from('lesson-materials')
-      .upload(filePath, file, { contentType: file.type, upsert: false });
+    let uploaded = false;
+    if (typeof XMLHttpRequest !== 'undefined' && typeof onProgress === 'function') {
+      try {
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (session && session.access_token) {
+          const encodedPath = filePath.split('/').map(encodeURIComponent).join('/');
+          const uploadUrl = `${SUPABASE_URL}/storage/v1/object/lesson-materials/${encodedPath}`;
+          await new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', uploadUrl, true);
+            xhr.setRequestHeader('Authorization', `Bearer ${session.access_token}`);
+            xhr.setRequestHeader('apikey', SUPABASE_KEY);
+            xhr.setRequestHeader('x-upsert', 'false');
+            xhr.setRequestHeader('Content-Type', contentType);
+            xhr.upload.onprogress = (evt) => {
+              if (evt.lengthComputable && evt.total > 0) {
+                const pct = Math.min(99, Math.round((evt.loaded / evt.total) * 100));
+                onProgress(pct);
+              }
+            };
+            xhr.onload = () => {
+              if (xhr.status >= 200 && xhr.status < 300) {
+                onProgress(100);
+                resolve();
+              } else {
+                let errMsg = `Upload failed (${xhr.status})`;
+                try {
+                  const body = JSON.parse(xhr.responseText);
+                  errMsg = body.message || body.error || errMsg;
+                } catch (e) {}
+                reject(new Error(errMsg));
+              }
+            };
+            xhr.onerror = () => reject(new Error('Network error while uploading file.'));
+            xhr.send(file);
+          });
+          uploaded = true;
+        }
+      } catch (xhrErr) {
+        // If XHR failed due to auth/storage rejection, rethrow; only fallback if session missing
+        throw xhrErr;
+      }
+    }
 
-    if (error) throw error;
+    if (!uploaded) {
+      const { error } = await supabaseClient.storage
+        .from('lesson-materials')
+        .upload(filePath, file, { contentType, upsert: false });
+      if (error) throw error;
+      if (typeof onProgress === 'function') onProgress(100);
+    }
 
     const { data: { publicUrl } } = supabaseClient.storage
       .from('lesson-materials')
       .getPublicUrl(filePath);
 
-    return { url: publicUrl, error: null };
+    return { url: publicUrl, path: filePath, error: null };
   } catch (error) {
     console.error('Upload failed:', error);
-    return { url: null, error };
+    return { url: null, path: null, error };
   }
 }
 
@@ -993,24 +1084,104 @@ async function uploadAvatar(userId, file) {
   }
 }
 
+function buildResourceMetaObject(input) {
+  return {
+    category: input.category,
+    source_type: input.source_type,
+    storage_path: input.storage_path,
+    drive_url: input.drive_url,
+    embed_url: input.embed_url,
+    drive_doc_type: input.drive_doc_type,
+    file_name: input.file_name,
+    file_size: input.file_size,
+    mime_type: input.mime_type,
+    status: input.status
+  };
+}
+
+function normalizeResourceHelper(row, defaults = {}) {
+  if (window.PrepTrackDocs && window.PrepTrackDocs.normalizeResourceRow) {
+    return window.PrepTrackDocs.normalizeResourceRow(row, defaults);
+  }
+  return {
+    ...row,
+    subject: row.subject || row.topic,
+    title: row.title || row.subtopic,
+    media_type: row.media_type || row.type,
+    category: row.category || defaults.category || 'Lesson Materials',
+    status: row.status || 'published'
+  };
+}
+
 /**
  * Create a lesson record in the database
  */
-async function createLesson({ subject, title, description, media_url, media_type, content }) {
-  // Map to actual DB column names: topic, subtopic, type
-  // Coerce media_type to one of the allowed values: 'video', 'pdf', 'text'
-  const dbType = ['video', 'pdf', 'text'].includes(media_type) ? media_type
-    : (media_type === 'link' ? 'text' : 'text');
+async function createLesson(input) {
+  const {
+    subject, title, description, media_url, media_type, content,
+    category, source_type, storage_path, drive_url, embed_url,
+    drive_doc_type, file_name, file_size, mime_type, status
+  } = input;
+  const dbType = ['video', 'pdf', 'text'].includes(media_type) ? media_type : 'text';
+  const bodyContent = content !== undefined && content !== null ? content : (description || '');
 
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
+
+    if (_lessonsExtendedColsSupported !== false) {
+      const payload = {
+        topic: subject,
+        subtopic: title,
+        type: dbType,
+        media_url: media_url || drive_url || null,
+        content: bodyContent,
+        category: category || 'Lesson Materials',
+        source_type: source_type || (dbType === 'pdf' ? 'pdf_upload' : (media_url ? 'link' : 'text')),
+        storage_path: storage_path || null,
+        drive_url: drive_url || null,
+        embed_url: embed_url || null,
+        drive_doc_type: drive_doc_type || null,
+        file_name: file_name || null,
+        file_size: file_size || null,
+        mime_type: mime_type || null,
+        status: status === 'draft' ? 'draft' : 'published'
+      };
+      const { data, error } = await supabaseClient
+        .from('lessons')
+        .insert([payload])
+        .select()
+        .single();
+      if (!error) {
+        _lessonsExtendedColsSupported = true;
+        return { data: normalizeResourceHelper(data), error: null };
+      }
+      if (!isMissingColumnError(error)) throw error;
+      _lessonsExtendedColsSupported = false;
+    }
+
+    // Fallback for unmigrated schema: encode extended metadata in content header
+    const encodedContent = window.PrepTrackDocs
+      ? window.PrepTrackDocs.encodeMetaHeader(buildResourceMetaObject({
+        category: category || 'Lesson Materials',
+        source_type,
+        storage_path,
+        drive_url,
+        embed_url,
+        drive_doc_type,
+        file_name,
+        file_size,
+        mime_type,
+        status: status === 'draft' ? 'draft' : 'published'
+      }), bodyContent)
+      : bodyContent;
+
     const { data, error } = await supabaseClient
       .from('lessons')
-      .insert([{ topic: subject, subtopic: title, type: dbType, media_url, content }])
+      .insert([{ topic: subject, subtopic: title, type: dbType, media_url: media_url || drive_url || null, content: encodedContent }])
       .select()
       .single();
     if (error) throw error;
-    return { data, error: null };
+    return { data: normalizeResourceHelper(data), error: null };
   } catch (error) {
     console.error('Failed to create lesson:', error);
     return { data: null, error };
@@ -1020,31 +1191,99 @@ async function createLesson({ subject, title, description, media_url, media_type
 /**
  * Update an existing lesson record in the database
  */
-async function updateLesson(id, { subject, title, description, media_url, media_type, content }) {
-  // Map to actual DB column names: topic, subtopic, type
-  const dbType = ['video', 'pdf', 'text'].includes(media_type) ? media_type
-    : (media_type === 'link' ? 'text' : 'text');
+async function updateLesson(id, input) {
+  const {
+    subject, title, media_url, media_type, content,
+    category, source_type, storage_path, drive_url, embed_url,
+    drive_doc_type, file_name, file_size, mime_type, status, old_storage_path
+  } = input;
+  const dbType = media_type === undefined
+    ? undefined
+    : (['video', 'pdf', 'text'].includes(media_type) ? media_type : 'text');
 
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
-    
-    // Build update payload dynamically to omit undefined values
-    const payload = {};
-    if (subject !== undefined) payload.topic = subject;
-    if (title !== undefined) payload.subtopic = title;
-    if (dbType !== undefined) payload.type = dbType;
-    if (media_url !== undefined) payload.media_url = media_url;
-    if (content !== undefined) payload.content = content;
-    // Note: description isn't in the DB schema in createLesson either
 
-    const { data, error } = await supabaseClient
-      .from('lessons')
-      .update(payload)
-      .eq('id', id)
-      .select()
-      .single();
-    if (error) throw error;
-    return { data, error: null };
+    let resultData = null;
+    if (_lessonsExtendedColsSupported !== false) {
+      const payload = {};
+      if (subject !== undefined) payload.topic = subject;
+      if (title !== undefined) payload.subtopic = title;
+      if (dbType !== undefined) payload.type = dbType;
+      if (media_url !== undefined) payload.media_url = media_url;
+      if (content !== undefined) payload.content = content;
+      if (category !== undefined) payload.category = category;
+      if (source_type !== undefined) payload.source_type = source_type;
+      if (storage_path !== undefined) payload.storage_path = storage_path;
+      if (drive_url !== undefined) payload.drive_url = drive_url;
+      if (embed_url !== undefined) payload.embed_url = embed_url;
+      if (drive_doc_type !== undefined) payload.drive_doc_type = drive_doc_type;
+      if (file_name !== undefined) payload.file_name = file_name;
+      if (file_size !== undefined) payload.file_size = file_size;
+      if (mime_type !== undefined) payload.mime_type = mime_type;
+      if (status !== undefined) payload.status = status;
+      payload.updated_at = new Date().toISOString();
+
+      const { data, error } = await supabaseClient
+        .from('lessons')
+        .update(payload)
+        .eq('id', id)
+        .select()
+        .single();
+      if (!error) {
+        _lessonsExtendedColsSupported = true;
+        resultData = normalizeResourceHelper(data);
+      } else if (!isMissingColumnError(error)) {
+        throw error;
+      } else {
+        _lessonsExtendedColsSupported = false;
+      }
+    }
+
+    if (!resultData) {
+      const payload = {};
+      if (subject !== undefined) payload.topic = subject;
+      if (title !== undefined) payload.subtopic = title;
+      if (dbType !== undefined) payload.type = dbType;
+      if (media_url !== undefined) payload.media_url = media_url;
+
+      const hasMetaUpdate = [category, source_type, storage_path, drive_url, embed_url, drive_doc_type, file_name, file_size, mime_type, status].some(v => v !== undefined);
+      if (content !== undefined || hasMetaUpdate) {
+        let existingMeta = {};
+        let existingBody = '';
+        const { data: existing } = await supabaseClient.from('lessons').select('content').eq('id', id).maybeSingle();
+        if (existing && window.PrepTrackDocs) {
+          const decoded = window.PrepTrackDocs.decodeMetaHeader(existing.content);
+          existingMeta = decoded.meta || {};
+          existingBody = decoded.body || '';
+        }
+        const mergedMeta = {
+          ...existingMeta,
+          ...buildResourceMetaObject({ category, source_type, storage_path, drive_url, embed_url, drive_doc_type, file_name, file_size, mime_type, status })
+        };
+        Object.keys(mergedMeta).forEach(k => {
+          if (input[k] === null) delete mergedMeta[k];
+        });
+        const nextBody = content !== undefined ? content : existingBody;
+        payload.content = window.PrepTrackDocs
+          ? window.PrepTrackDocs.encodeMetaHeader(mergedMeta, nextBody)
+          : nextBody;
+      }
+
+      const { data, error } = await supabaseClient
+        .from('lessons')
+        .update(payload)
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw error;
+      resultData = normalizeResourceHelper(data);
+    }
+
+    if (old_storage_path && old_storage_path !== storage_path) {
+      await deleteStorageFile(old_storage_path);
+    }
+    return { data: resultData, error: null };
   } catch (error) {
     console.error('Failed to update lesson:', error);
     return { data: null, error };
@@ -1052,25 +1291,41 @@ async function updateLesson(id, { subject, title, description, media_url, media_
 }
 
 /**
- * Fetch all lessons
+ * Fetch all lessons (published only by default; pass { includeDrafts: true } for admin)
  */
-async function getLessons() {
+async function getLessons(options = {}) {
+  const includeDrafts = !!(options && options.includeDrafts);
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
-    const { data, error } = await supabaseClient
-      .from('lessons')
-      .select('id, topic, subtopic, type, media_url, content, created_at')
-      .order('created_at', { ascending: false });
-    if (error) throw error;
-    // Normalize to expected field names used in the UI (exclude tagged past questions)
+    let data = null;
+    if (_lessonsExtendedColsSupported !== false) {
+      const res = await supabaseClient
+        .from('lessons')
+        .select('id, topic, subtopic, type, media_url, content, category, source_type, storage_path, drive_url, embed_url, drive_doc_type, file_name, file_size, mime_type, status, created_at, updated_at')
+        .order('created_at', { ascending: false });
+      if (!res.error) {
+        _lessonsExtendedColsSupported = true;
+        data = res.data;
+      } else if (isMissingColumnError(res.error)) {
+        _lessonsExtendedColsSupported = false;
+      } else {
+        throw res.error;
+      }
+    }
+
+    if (data === null) {
+      const res = await supabaseClient
+        .from('lessons')
+        .select('id, topic, subtopic, type, media_url, content, created_at')
+        .order('created_at', { ascending: false });
+      if (res.error) throw res.error;
+      data = res.data;
+    }
+
     const normalized = (data || [])
       .filter(l => !isPastQuestionFallbackRow(l))
-      .map(l => ({
-        ...l,
-        subject: l.topic,
-        title: l.subtopic,
-        media_type: l.type
-      }));
+      .map(l => normalizeResourceHelper(l, { category: 'Lesson Materials' }))
+      .filter(l => includeDrafts || l.status !== 'draft');
     return { data: normalized, error: null };
   } catch (error) {
     console.error('Failed to fetch lessons:', error);
@@ -1079,13 +1334,16 @@ async function getLessons() {
 }
 
 /**
- * Delete a lesson by ID
+ * Delete a lesson by ID (and clean up uploaded Storage file if applicable)
  */
-async function deleteLesson(id) {
+async function deleteLesson(id, storageHintOrUrl) {
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
     const { error } = await supabaseClient.from('lessons').delete().eq('id', id);
     if (error) throw error;
+    if (storageHintOrUrl) {
+      await deleteStorageFile(storageHintOrUrl);
+    }
     return { error: null };
   } catch (error) {
     console.error('Failed to delete lesson:', error);
@@ -1254,14 +1512,15 @@ function decodePastQuestionFallbackRow(row) {
   const rawContent = (row && row.content) || '';
   const match = rawContent.match(PQ_META_REGEX);
   const year = match && match[1] ? match[1].trim() : '';
-  const cleanContent = rawContent.replace(PQ_META_REGEX, '');
+  const withoutPqHeader = rawContent.replace(PQ_META_REGEX, '');
+  const normalized = normalizeResourceHelper(
+    { ...row, content: withoutPqHeader },
+    { category: 'Past Questions' }
+  );
   return {
-    ...row,
-    subject: row.topic,
-    title: row.subtopic,
+    ...normalized,
     year,
-    media_type: row.type,
-    content: cleanContent,
+    category: normalized.category || 'Past Questions',
     _storage: 'lessons'
   };
 }
@@ -1274,34 +1533,108 @@ function isMissingRelationError(error) {
     msg.includes('does not exist') || msg.includes('could not find the table');
 }
 
-async function uploadPastQuestionFile(file, subject) {
-  return uploadLessonFile(file, `Past_Questions/${subject || 'General'}`);
+async function uploadPastQuestionFile(file, subject, onProgress) {
+  return uploadLessonFile(file, `Past_Questions/${subject || 'General'}`, onProgress);
 }
 
-async function createPastQuestion({ subject, title, year, description, media_url, media_type, content }) {
+async function createPastQuestion(input) {
+  const {
+    subject, title, year, description, media_url, media_type, content,
+    category, source_type, storage_path, drive_url, embed_url,
+    drive_doc_type, file_name, file_size, mime_type, status
+  } = input;
   const dbType = ['video', 'pdf', 'text'].includes(media_type) ? media_type : 'text';
+  const bodyContent = content !== undefined && content !== null ? content : (description || '');
 
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
 
     if (_pastQuestionsTableExists !== false) {
-      const { data, error } = await supabaseClient
-        .from('past_questions')
-        .insert([{ subject, title, year: (year || '').trim() || null, type: dbType, media_url, content }])
-        .select()
-        .single();
-      if (!error) {
-        _pastQuestionsTableExists = true;
-        return { data, error: null };
+      if (_pqExtendedColsSupported !== false) {
+        const extPayload = {
+          subject,
+          title,
+          year: (year || '').trim() || null,
+          type: dbType,
+          media_url: media_url || drive_url || null,
+          content: bodyContent,
+          category: category || 'Past Questions',
+          source_type: source_type || (dbType === 'pdf' ? 'pdf_upload' : (media_url ? 'link' : 'text')),
+          storage_path: storage_path || null,
+          drive_url: drive_url || null,
+          embed_url: embed_url || null,
+          drive_doc_type: drive_doc_type || null,
+          file_name: file_name || null,
+          file_size: file_size || null,
+          mime_type: mime_type || null,
+          status: status === 'draft' ? 'draft' : 'published'
+        };
+        const { data, error } = await supabaseClient
+          .from('past_questions')
+          .insert([extPayload])
+          .select()
+          .single();
+        if (!error) {
+          _pastQuestionsTableExists = true;
+          _pqExtendedColsSupported = true;
+          return { data: { ...normalizeResourceHelper(data, { category: 'Past Questions' }), _storage: 'past_questions' }, error: null };
+        }
+        if (isMissingRelationError(error)) {
+          _pastQuestionsTableExists = false;
+        } else if (isMissingColumnError(error)) {
+          _pqExtendedColsSupported = false;
+        } else {
+          throw error;
+        }
       }
-      if (!isMissingRelationError(error)) throw error;
-      _pastQuestionsTableExists = false;
+
+      if (_pastQuestionsTableExists !== false) {
+        const encodedBody = window.PrepTrackDocs
+          ? window.PrepTrackDocs.encodeMetaHeader(buildResourceMetaObject({
+            category: category || 'Past Questions',
+            source_type,
+            storage_path,
+            drive_url,
+            embed_url,
+            drive_doc_type,
+            file_name,
+            file_size,
+            mime_type,
+            status: status === 'draft' ? 'draft' : 'published'
+          }), bodyContent)
+          : bodyContent;
+        const { data, error } = await supabaseClient
+          .from('past_questions')
+          .insert([{ subject, title, year: (year || '').trim() || null, type: dbType, media_url: media_url || drive_url || null, content: encodedBody }])
+          .select()
+          .single();
+        if (!error) {
+          _pastQuestionsTableExists = true;
+          return { data: { ...normalizeResourceHelper(data, { category: 'Past Questions' }), _storage: 'past_questions' }, error: null };
+        }
+        if (!isMissingRelationError(error)) throw error;
+        _pastQuestionsTableExists = false;
+      }
     }
 
-    const fallbackContent = encodePastQuestionFallbackContent(year, content || description || '');
+    const metaWrapped = window.PrepTrackDocs
+      ? window.PrepTrackDocs.encodeMetaHeader(buildResourceMetaObject({
+        category: category || 'Past Questions',
+        source_type,
+        storage_path,
+        drive_url,
+        embed_url,
+        drive_doc_type,
+        file_name,
+        file_size,
+        mime_type,
+        status: status === 'draft' ? 'draft' : 'published'
+      }), bodyContent)
+      : bodyContent;
+    const fallbackContent = encodePastQuestionFallbackContent(year, metaWrapped);
     const { data, error } = await supabaseClient
       .from('lessons')
-      .insert([{ topic: subject, subtopic: title, type: dbType, media_url, content: fallbackContent }])
+      .insert([{ topic: subject, subtopic: title, type: dbType, media_url: media_url || drive_url || null, content: fallbackContent }])
       .select()
       .single();
     if (error) throw error;
@@ -1312,7 +1645,12 @@ async function createPastQuestion({ subject, title, year, description, media_url
   }
 }
 
-async function updatePastQuestion(id, { subject, title, year, description, media_url, media_type, content }, storageHint) {
+async function updatePastQuestion(id, input, storageHint) {
+  const {
+    subject, title, year, media_url, media_type, content,
+    category, source_type, storage_path, drive_url, embed_url,
+    drive_doc_type, file_name, file_size, mime_type, status, old_storage_path
+  } = input;
   const dbType = media_type === undefined
     ? undefined
     : (['video', 'pdf', 'text'].includes(media_type) ? media_type : 'text');
@@ -1320,109 +1658,248 @@ async function updatePastQuestion(id, { subject, title, year, description, media
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
 
-    if (storageHint !== 'lessons' && _pastQuestionsTableExists !== false) {
-      const payload = {};
-      if (subject !== undefined) payload.subject = subject;
-      if (title !== undefined) payload.title = title;
-      if (year !== undefined) payload.year = (year || '').trim() || null;
-      if (dbType !== undefined) payload.type = dbType;
-      if (media_url !== undefined) payload.media_url = media_url;
-      if (content !== undefined) payload.content = content;
+    let resultData = null;
 
-      const { data, error } = await supabaseClient
-        .from('past_questions')
-        .update(payload)
-        .eq('id', id)
-        .select()
-        .single();
-      if (!error) {
-        _pastQuestionsTableExists = true;
-        return { data, error: null };
+    if (storageHint !== 'lessons' && _pastQuestionsTableExists !== false) {
+      if (_pqExtendedColsSupported !== false) {
+        const payload = {};
+        if (subject !== undefined) payload.subject = subject;
+        if (title !== undefined) payload.title = title;
+        if (year !== undefined) payload.year = (year || '').trim() || null;
+        if (dbType !== undefined) payload.type = dbType;
+        if (media_url !== undefined) payload.media_url = media_url;
+        if (content !== undefined) payload.content = content;
+        if (category !== undefined) payload.category = category;
+        if (source_type !== undefined) payload.source_type = source_type;
+        if (storage_path !== undefined) payload.storage_path = storage_path;
+        if (drive_url !== undefined) payload.drive_url = drive_url;
+        if (embed_url !== undefined) payload.embed_url = embed_url;
+        if (drive_doc_type !== undefined) payload.drive_doc_type = drive_doc_type;
+        if (file_name !== undefined) payload.file_name = file_name;
+        if (file_size !== undefined) payload.file_size = file_size;
+        if (mime_type !== undefined) payload.mime_type = mime_type;
+        if (status !== undefined) payload.status = status;
+        payload.updated_at = new Date().toISOString();
+
+        const { data, error } = await supabaseClient
+          .from('past_questions')
+          .update(payload)
+          .eq('id', id)
+          .select()
+          .single();
+        if (!error) {
+          _pastQuestionsTableExists = true;
+          _pqExtendedColsSupported = true;
+          resultData = { ...normalizeResourceHelper(data, { category: 'Past Questions' }), _storage: 'past_questions' };
+        } else if (isMissingRelationError(error)) {
+          _pastQuestionsTableExists = false;
+        } else if (isMissingColumnError(error)) {
+          _pqExtendedColsSupported = false;
+        } else {
+          throw error;
+        }
       }
-      if (!isMissingRelationError(error)) throw error;
-      _pastQuestionsTableExists = false;
+
+      if (!resultData && _pastQuestionsTableExists !== false) {
+        const payload = {};
+        if (subject !== undefined) payload.subject = subject;
+        if (title !== undefined) payload.title = title;
+        if (year !== undefined) payload.year = (year || '').trim() || null;
+        if (dbType !== undefined) payload.type = dbType;
+        if (media_url !== undefined) payload.media_url = media_url;
+
+        const hasMetaUpdate = [category, source_type, storage_path, drive_url, embed_url, drive_doc_type, file_name, file_size, mime_type, status].some(v => v !== undefined);
+        if (content !== undefined || hasMetaUpdate) {
+          let existingMeta = {};
+          let existingBody = '';
+          const { data: existing } = await supabaseClient.from('past_questions').select('content').eq('id', id).maybeSingle();
+          if (existing && window.PrepTrackDocs) {
+            const decoded = window.PrepTrackDocs.decodeMetaHeader(existing.content);
+            existingMeta = decoded.meta || {};
+            existingBody = decoded.body || '';
+          }
+          const mergedMeta = {
+            ...existingMeta,
+            ...buildResourceMetaObject({ category, source_type, storage_path, drive_url, embed_url, drive_doc_type, file_name, file_size, mime_type, status })
+          };
+          Object.keys(mergedMeta).forEach(k => {
+            if (input[k] === null) delete mergedMeta[k];
+          });
+          const nextBody = content !== undefined ? content : existingBody;
+          payload.content = window.PrepTrackDocs
+            ? window.PrepTrackDocs.encodeMetaHeader(mergedMeta, nextBody)
+            : nextBody;
+        }
+
+        const { data, error } = await supabaseClient
+          .from('past_questions')
+          .update(payload)
+          .eq('id', id)
+          .select()
+          .single();
+        if (!error) {
+          _pastQuestionsTableExists = true;
+          resultData = { ...normalizeResourceHelper(data, { category: 'Past Questions' }), _storage: 'past_questions' };
+        } else if (!isMissingRelationError(error)) {
+          throw error;
+        } else {
+          _pastQuestionsTableExists = false;
+        }
+      }
     }
 
-    const fallbackPayload = {};
-    if (subject !== undefined) fallbackPayload.topic = subject;
-    if (title !== undefined) fallbackPayload.subtopic = title;
-    if (dbType !== undefined) fallbackPayload.type = dbType;
-    if (media_url !== undefined) fallbackPayload.media_url = media_url;
-    if (content !== undefined || year !== undefined) {
-      let existingYear = '';
-      let existingBody = '';
-      if (content === undefined || year === undefined) {
+    if (!resultData) {
+      const fallbackPayload = {};
+      if (subject !== undefined) fallbackPayload.topic = subject;
+      if (title !== undefined) fallbackPayload.subtopic = title;
+      if (dbType !== undefined) fallbackPayload.type = dbType;
+      if (media_url !== undefined) fallbackPayload.media_url = media_url;
+      const hasMetaUpdate = [category, source_type, storage_path, drive_url, embed_url, drive_doc_type, file_name, file_size, mime_type, status].some(v => v !== undefined);
+
+      if (content !== undefined || year !== undefined || hasMetaUpdate) {
+        let existingYear = '';
+        let existingBody = '';
+        let existingMeta = {};
         const { data: existing } = await supabaseClient
           .from('lessons')
           .select('content')
           .eq('id', id)
           .maybeSingle();
         if (existing) {
-          const decoded = decodePastQuestionFallbackRow(existing);
-          existingYear = decoded.year || '';
-          existingBody = decoded.content || '';
+          const raw = (existing.content || '').replace(PQ_META_REGEX, '');
+          const pqMatch = (existing.content || '').match(PQ_META_REGEX);
+          existingYear = pqMatch && pqMatch[1] ? pqMatch[1].trim() : '';
+          if (window.PrepTrackDocs) {
+            const dec = window.PrepTrackDocs.decodeMetaHeader(raw);
+            existingMeta = dec.meta || {};
+            existingBody = dec.body || '';
+          } else {
+            existingBody = raw;
+          }
         }
+        const mergedMeta = {
+          ...existingMeta,
+          ...buildResourceMetaObject({ category, source_type, storage_path, drive_url, embed_url, drive_doc_type, file_name, file_size, mime_type, status })
+        };
+        Object.keys(mergedMeta).forEach(k => {
+          if (input[k] === null) delete mergedMeta[k];
+        });
+        const nextBody = content !== undefined ? content : existingBody;
+        const metaWrapped = window.PrepTrackDocs
+          ? window.PrepTrackDocs.encodeMetaHeader(mergedMeta, nextBody)
+          : nextBody;
+        fallbackPayload.content = encodePastQuestionFallbackContent(
+          year !== undefined ? year : existingYear,
+          metaWrapped
+        );
       }
-      fallbackPayload.content = encodePastQuestionFallbackContent(
-        year !== undefined ? year : existingYear,
-        content !== undefined ? content : existingBody
-      );
+
+      const { data, error } = await supabaseClient
+        .from('lessons')
+        .update(fallbackPayload)
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw error;
+      resultData = decodePastQuestionFallbackRow(data);
     }
 
-    const { data, error } = await supabaseClient
-      .from('lessons')
-      .update(fallbackPayload)
-      .eq('id', id)
-      .select()
-      .single();
-    if (error) throw error;
-    return { data: decodePastQuestionFallbackRow(data), error: null };
+    if (old_storage_path && old_storage_path !== storage_path) {
+      await deleteStorageFile(old_storage_path);
+    }
+    return { data: resultData, error: null };
   } catch (error) {
     console.error('Failed to update past question:', error);
     return { data: null, error };
   }
 }
 
-async function getPastQuestions() {
+async function getPastQuestions(options = {}) {
+  const includeDrafts = !!(options && options.includeDrafts);
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
 
     let items = [];
     if (_pastQuestionsTableExists !== false) {
-      const { data, error } = await supabaseClient
-        .from('past_questions')
-        .select('id, subject, title, year, type, media_url, content, created_at')
-        .order('created_at', { ascending: false });
+      let pqData = null;
+      if (_pqExtendedColsSupported !== false) {
+        const res = await supabaseClient
+          .from('past_questions')
+          .select('id, subject, title, year, type, media_url, content, category, source_type, storage_path, drive_url, embed_url, drive_doc_type, file_name, file_size, mime_type, status, created_at, updated_at')
+          .order('created_at', { ascending: false });
+        if (!res.error) {
+          _pastQuestionsTableExists = true;
+          _pqExtendedColsSupported = true;
+          pqData = res.data;
+        } else if (isMissingRelationError(res.error)) {
+          _pastQuestionsTableExists = false;
+        } else if (isMissingColumnError(res.error)) {
+          _pqExtendedColsSupported = false;
+        } else {
+          throw res.error;
+        }
+      }
 
-      if (!error) {
-        _pastQuestionsTableExists = true;
-        items = (data || []).map(row => ({
-          ...row,
-          media_type: row.type,
+      if (pqData === null && _pastQuestionsTableExists !== false) {
+        const res = await supabaseClient
+          .from('past_questions')
+          .select('id, subject, title, year, type, media_url, content, created_at')
+          .order('created_at', { ascending: false });
+        if (!res.error) {
+          _pastQuestionsTableExists = true;
+          pqData = res.data;
+        } else if (isMissingRelationError(res.error)) {
+          _pastQuestionsTableExists = false;
+        } else {
+          throw res.error;
+        }
+      }
+
+      if (Array.isArray(pqData)) {
+        items = pqData.map(row => ({
+          ...normalizeResourceHelper(row, { category: 'Past Questions' }),
           _storage: 'past_questions'
         }));
-      } else if (isMissingRelationError(error)) {
-        _pastQuestionsTableExists = false;
-      } else {
-        throw error;
       }
     }
 
     // Also fetch any tagged entries in lessons (fallback storage or pre-migration items)
-    const { data: lessonRows, error: lessonErr } = await supabaseClient
-      .from('lessons')
-      .select('id, topic, subtopic, type, media_url, content, created_at')
-      .ilike('content', '[[PQ%')
-      .order('created_at', { ascending: false });
+    let lessonRows = null;
+    if (_lessonsExtendedColsSupported !== false) {
+      const lRes = await supabaseClient
+        .from('lessons')
+        .select('id, topic, subtopic, type, media_url, content, category, source_type, storage_path, drive_url, embed_url, drive_doc_type, file_name, file_size, mime_type, status, created_at, updated_at')
+        .ilike('content', '[[PQ%')
+        .order('created_at', { ascending: false });
+      if (!lRes.error) {
+        lessonRows = lRes.data;
+      } else if (isMissingColumnError(lRes.error)) {
+        _lessonsExtendedColsSupported = false;
+      }
+    }
+    if (lessonRows === null) {
+      const lRes = await supabaseClient
+        .from('lessons')
+        .select('id, topic, subtopic, type, media_url, content, created_at')
+        .ilike('content', '[[PQ%')
+        .order('created_at', { ascending: false });
+      if (!lRes.error) {
+        lessonRows = lRes.data;
+      } else if (_pastQuestionsTableExists === false) {
+        throw lRes.error;
+      }
+    }
 
-    if (!lessonErr && Array.isArray(lessonRows)) {
+    if (Array.isArray(lessonRows)) {
       const fallbackItems = lessonRows.filter(isPastQuestionFallbackRow).map(decodePastQuestionFallbackRow);
       const seenIds = new Set(items.map(i => i.id));
       fallbackItems.forEach(fi => {
         if (!seenIds.has(fi.id)) items.push(fi);
       });
-    } else if (_pastQuestionsTableExists === false && lessonErr) {
-      throw lessonErr;
+    }
+
+    if (!includeDrafts) {
+      items = items.filter(i => i.status !== 'draft');
     }
 
     items.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -1433,17 +1910,21 @@ async function getPastQuestions() {
   }
 }
 
-async function deletePastQuestion(id, storageHint) {
+async function deletePastQuestion(id, storageHint, storagePathOrUrl) {
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
     if (storageHint !== 'lessons' && _pastQuestionsTableExists !== false) {
       const { error } = await supabaseClient.from('past_questions').delete().eq('id', id);
-      if (!error) return { error: null };
+      if (!error) {
+        if (storagePathOrUrl) await deleteStorageFile(storagePathOrUrl);
+        return { error: null };
+      }
       if (!isMissingRelationError(error)) throw error;
       _pastQuestionsTableExists = false;
     }
     const { error } = await supabaseClient.from('lessons').delete().eq('id', id);
     if (error) throw error;
+    if (storagePathOrUrl) await deleteStorageFile(storagePathOrUrl);
     return { error: null };
   } catch (error) {
     console.error('Failed to delete past question:', error);
@@ -1614,6 +2095,7 @@ window.supaDB = {
   deleteScheduledExam,
   getExamRankings,
   uploadLessonFile,
+  deleteStorageFile,
   uploadAvatar,
   createLesson,
   updateLesson,

@@ -6,6 +6,7 @@ All Supabase SQL files for the PrepTrack platform.
 
 | File | Purpose |
 |------|---------|
+| `document_uploads_upgrade.sql` | **Document Uploads & Reader Upgrade** — extends `lessons` & `past_questions` with `category`, `source_type`, `storage_path`, `drive_url`, `embed_url`, `drive_doc_type`, `status`, draft privacy RLS, and admin storage policies. |
 | `preptrack_migration.sql` | **Main upgrade migration** — creates `attendance_sessions`, `attendance_submissions`, `student_course_preferences`, extends `profiles`, sets up RLS and Realtime. |
 | `security_hardening.sql` | **Database Hardening** — PostgreSQL triggers verifying GPS radius, exam scores, anti-privilege escalation, and anti-tamper policies. |
 | `database.sql` | Core initial schema (profiles, exam_results, lessons, subjects, scheduled_exams). |
