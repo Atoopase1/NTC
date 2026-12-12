@@ -3,77 +3,184 @@
 // ============================================
 
 document.addEventListener('DOMContentLoaded', async () => {
-  if (!window.supaDB) return;
+  if (!window.supaDB || !window.supaAuth) return;
 
   // Protect route: Quick local check first (for performance), then verify with server
-  const quickCheck = localStorage.getItem('preptrack_is_admin') || localStorage.getItem('ntc_is_admin');
-  if (quickCheck !== 'true') {
+  const quickAdmin = (localStorage.getItem('preptrack_is_admin') || localStorage.getItem('ntc_is_admin')) === 'true';
+  const quickRole = localStorage.getItem('preptrack_user_role');
+  const quickLecturer = quickRole === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
+  if (!quickAdmin && !quickLecturer) {
     window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
     return;
   }
-  // Server-side verification (non-blocking, runs async)
-  (async () => {
-    try {
-      const client = window.getSupabaseClient ? window.getSupabaseClient() : (window.supabaseClient || null);
-      if (!client) return;
-      const { data: { user } } = await client.auth.getUser();
-      if (!user) {
-        localStorage.removeItem('preptrack_is_admin');
-        localStorage.removeItem('ntc_is_admin'); localStorage.removeItem('preptrack_is_admin');
-        window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('login.html') : 'login.html');
-        return;
-      }
-      // Super admin is always OK
-      if (user.email === 'atoopase@gmail.com') return;
-      // Check DB role
-      const { data: profile } = await client.from('profiles').select('role, blocked_until').eq('id', user.id).single();
-      if (!profile || profile.role !== 'admin') {
-        localStorage.removeItem('preptrack_is_admin');
-        localStorage.removeItem('ntc_is_admin'); localStorage.removeItem('preptrack_is_admin');
-        window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
-        return;
-      }
-      // Check not blocked
-      if (profile.blocked_until && new Date(profile.blocked_until) > new Date()) {
-        localStorage.removeItem('preptrack_is_admin');
-        localStorage.removeItem('ntc_is_admin'); localStorage.removeItem('preptrack_is_admin');
-        window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('login.html') : 'login.html');
-        return;
-      }
-    } catch(e) { console.warn('Admin verification error:', e); }
-  })();
+
+  let accessContext = await window.supaAuth.getUserAccessContext();
+  if (!accessContext.user || accessContext.isBlocked || accessContext.isSuspended) {
+    window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('login.html') : 'login.html');
+    return;
+  }
+
+  const canManageStudents = accessContext.isSuperAdmin ||
+    (accessContext.isAdmin && (window.hasAdminPermission ? window.hasAdminPermission('manage_students') : true)) ||
+    accessContext.isLecturer;
+
+  if (!canManageStudents) {
+    alert('You do not have permission to view or manage students.');
+    window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
+    return;
+  }
+
+  const isScopedLecturer = Boolean(accessContext.isLecturer && !accessContext.isSuperAdmin);
+  if (isScopedLecturer) {
+    const titleEl = document.getElementById('manageStudentsTitle');
+    const subEl = document.getElementById('manageStudentsSubtitle');
+    if (titleEl) titleEl.textContent = 'My Course Students';
+    if (subEl) subEl.textContent = 'Viewing students enrolled in your assigned courses. Select any student to inspect their course-scoped academic profile.';
+  }
 
   let allStudents = [];
   let allResults = [];
+  let allEnrollments = [];
+  let allSubjects = [];
   let currentDisplayStudents = [];
+  let activeEnrollmentStudent = null;
 
   // ─── Load Stats & Students ────────────────────────────────────────────────────
   const loadStudents = async () => {
     try {
-      const { data: profiles, error } = await window.supaDB.getAllStudents();
-      if (error) { console.error(error); showError(); return; }
+      const [studentsRes, resultsRes, enrollRes, subjRes] = await Promise.all([
+        window.supaDB.getAllStudents(),
+        window.supaDB.getAllExamResults(),
+        window.supaDB.getStudentCourseEnrollments(),
+        window.supaDB.getSubjects()
+      ]);
 
-      const { data: results } = await window.supaDB.getAllExamResults();
-      allStudents = profiles || [];
-      allResults = results || [];
+      if (studentsRes.error) { console.error(studentsRes.error); showError(); return; }
 
-      // Compute stats
-      document.getElementById('statTotal').textContent = allStudents.length;
-      document.getElementById('statExams').textContent = allResults.length;
+      allSubjects = Array.isArray(subjRes) ? subjRes : (subjRes?.data || []);
+      allEnrollments = enrollRes.data || [];
+      allResults = resultsRes.data || [];
+      let profiles = studentsRes.data || [];
 
-      if (allResults.length > 0) {
-        const avg = allResults.reduce((sum, r) => sum + parseFloat(r.percentage), 0) / allResults.length;
-        document.getElementById('statAvg').textContent = avg.toFixed(1) + '%';
-      } else {
-        document.getElementById('statAvg').textContent = 'N/A';
+      if (isScopedLecturer) {
+        const assignedIds = new Set((accessContext.assignedSubjectIds || []).map(String));
+        const assignedNames = new Set((accessContext.assignedSubjectNames || []).map(s => String(s).trim().toLowerCase()));
+        const enrolledIds = new Set(
+          allEnrollments
+            .filter(e => assignedIds.has(String(e.subject_id)))
+            .map(e => String(e.user_id))
+        );
+        profiles = profiles.filter(p =>
+          enrolledIds.has(String(p.id)) ||
+          (p.course && assignedNames.has(String(p.course).trim().toLowerCase()))
+        );
       }
 
-      renderTable(allStudents, allResults);
+      allStudents = profiles;
+      populateAcademicFilters();
+      applyFiltersAndRender();
     } catch (e) {
       console.error(e);
       showError();
     }
   };
+
+  function populateAcademicFilters() {
+    const courseSel = document.getElementById('filterCourseSelect');
+    const progSel = document.getElementById('filterProgrammeSelect');
+    const yearSel = document.getElementById('filterYearSelect');
+
+    if (courseSel) {
+      const availableSubjects = isScopedLecturer
+        ? allSubjects.filter(s => (accessContext.assignedSubjectIds || []).includes(s.id))
+        : allSubjects;
+      const cur = courseSel.value;
+      courseSel.innerHTML = '<option value="">All Courses</option>' +
+        availableSubjects.map(s => `<option value="${s.id}" data-name="${(s.name || '').toLowerCase()}">${s.name}</option>`).join('');
+      if (cur) courseSel.value = cur;
+    }
+
+    if (progSel) {
+      const progs = Array.from(new Set([
+        ...allStudents.map(s => s.programme),
+        ...allEnrollments.map(e => e.programme)
+      ].filter(Boolean)));
+      const cur = progSel.value;
+      progSel.innerHTML = '<option value="">All Programmes</option>' + progs.map(p => `<option value="${p}">${p}</option>`).join('');
+      if (cur) progSel.value = cur;
+    }
+
+    if (yearSel) {
+      const years = Array.from(new Set([
+        ...allStudents.map(s => s.academic_year),
+        ...allEnrollments.map(e => e.academic_year),
+        '2025/2026'
+      ].filter(Boolean)));
+      const cur = yearSel.value;
+      yearSel.innerHTML = '<option value="">All Academic Years</option>' + years.map(y => `<option value="${y}">${y}</option>`).join('');
+      if (cur) yearSel.value = cur;
+    }
+  }
+
+  function getFilteredStudents() {
+    const courseVal = document.getElementById('filterCourseSelect')?.value || '';
+    const progVal = document.getElementById('filterProgrammeSelect')?.value || '';
+    const levelVal = document.getElementById('filterLevelSelect')?.value || '';
+    const yearVal = document.getElementById('filterYearSelect')?.value || '';
+    const searchQ = (document.getElementById('studentSearch')?.value || '').toLowerCase().trim();
+
+    const selectedSubjObj = allSubjects.find(s => s.id === courseVal);
+    const selectedCourseName = selectedSubjObj ? selectedSubjObj.name.trim().toLowerCase() : '';
+
+    return allStudents.filter(st => {
+      const stEnrollments = allEnrollments.filter(e => e.user_id === st.id);
+
+      if (courseVal) {
+        const hasEnroll = stEnrollments.some(e => String(e.subject_id) === String(courseVal));
+        const legacyMatch = st.course && selectedCourseName && st.course.trim().toLowerCase() === selectedCourseName;
+        if (!hasEnroll && !legacyMatch) return false;
+      }
+      if (progVal) {
+        const match = st.programme === progVal || stEnrollments.some(e => e.programme === progVal);
+        if (!match) return false;
+      }
+      if (levelVal) {
+        const match = st.academic_level === levelVal || stEnrollments.some(e => e.academic_level === levelVal);
+        if (!match) return false;
+      }
+      if (yearVal) {
+        const match = st.academic_year === yearVal || stEnrollments.some(e => e.academic_year === yearVal);
+        if (!match) return false;
+      }
+      if (searchQ) {
+        const hay = `${st.full_name || ''} ${st.email || ''} ${st.index_number || ''} ${st.programme || ''}`.toLowerCase();
+        if (!hay.includes(searchQ)) return false;
+      }
+      return true;
+    });
+  }
+
+  function applyFiltersAndRender() {
+    const filtered = getFilteredStudents();
+    const visibleIds = new Set(filtered.map(s => s.id));
+    const filteredResults = allResults.filter(r => visibleIds.has(r.user_id));
+
+    document.getElementById('statTotal').textContent = filtered.length;
+    document.getElementById('statExams').textContent = filteredResults.length;
+    if (filteredResults.length > 0) {
+      const avg = filteredResults.reduce((sum, r) => sum + parseFloat(r.percentage), 0) / filteredResults.length;
+      document.getElementById('statAvg').textContent = avg.toFixed(1) + '%';
+    } else {
+      document.getElementById('statAvg').textContent = 'N/A';
+    }
+
+    renderTable(filtered, filteredResults);
+  }
+
+  ['filterCourseSelect', 'filterProgrammeSelect', 'filterLevelSelect', 'filterYearSelect'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', applyFiltersAndRender);
+  });
 
   const showError = () => {
     document.getElementById('studentsTableBody').innerHTML =
@@ -174,14 +281,19 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td style="color:${scoreColor};font-weight:600;">${avgScore}</td>
           <td>
             <div class="table-actions">
-              <button class="btn-icon" title="View Results" onclick="window.viewStudentResults('${student.id}', '${name.replace(/'/g, "\\'") }', '${email}')">
+              <button class="btn-icon" title="View Centralized Academic Profile" onclick="window.viewStudentResults('${student.id}', '${name.replace(/'/g, "\\'")}', '${email}')">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
-              ${isBlocked
-                ? `<button class="btn-icon unblock-btn" title="Unblock Student" onclick="window.unblockStudentAction('${student.id}', '${name.replace(/'/g, "\\'")}')"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg></button>`
-                : `<button class="btn-icon block-btn" title="Block Student" onclick="window.openBlockModal('${student.id}', '${name.replace(/'/g, "\\'")}')"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg></button>`
-              }
-              <button class="btn-icon delete" title="Delete Student" onclick="window.deleteStudent('${student.id}', '${name.replace(/'/g, "\\'")}')"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>
+              ${!isScopedLecturer ? `
+                <button class="btn-icon" title="Course Enrollments &amp; Academic Details" onclick="window.openEnrollmentModal('${student.id}')">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+                </button>
+                ${isBlocked
+                  ? `<button class="btn-icon unblock-btn" title="Unblock Student" onclick="window.unblockStudentAction('${student.id}', '${name.replace(/'/g, "\\'")}')"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg></button>`
+                  : `<button class="btn-icon block-btn" title="Block Student" onclick="window.openBlockModal('${student.id}', '${name.replace(/'/g, "\\'")}')"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg></button>`
+                }
+                <button class="btn-icon delete" title="Delete Student" onclick="window.deleteStudent('${student.id}', '${name.replace(/'/g, "\\'")}')"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>
+              ` : ''}
             </div>
           </td>
         </tr>
@@ -194,68 +306,121 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ─── Search & Sort ────────────────────────────────────────────────────────────
   if (document.getElementById('studentSort')) {
     document.getElementById('studentSort').addEventListener('change', () => {
-      renderTable(allStudents, allResults);
-      // Re-trigger search filter if there's a search term
-      document.getElementById('studentSearch').dispatchEvent(new Event('input'));
+      applyFiltersAndRender();
     });
   }
 
-  document.getElementById('studentSearch').addEventListener('input', (e) => {
-    const q = e.target.value.toLowerCase().trim();
-    document.querySelectorAll('#studentsTableBody tr[data-name]').forEach(row => {
-      const name = row.getAttribute('data-name');
-      const email = row.getAttribute('data-email');
-      row.style.display = (!q || name.includes(q) || email.includes(q)) ? '' : 'none';
-    });
+  document.getElementById('studentSearch').addEventListener('input', () => {
+    applyFiltersAndRender();
   });
 
-  // ─── View Results Modal ───────────────────────────────────────────────────────
-  window.viewStudentResults = (userId, name, email) => {
-    document.getElementById('modalStudentName').textContent = name;
+  // ─── View Centralized Academic Profile Modal ────────────────────────────────
+  window.viewStudentResults = async (userId, name, email) => {
+    document.getElementById('modalStudentName').textContent = `${name} — Academic Profile`;
     document.getElementById('modalStudentEmail').textContent = email;
+    document.getElementById('modalStatPills').innerHTML = '';
     document.getElementById('resultsModal').classList.add('active');
 
-    const userResults = allResults.filter(r => r.user_id === userId);
-
-    const pillsEl = document.getElementById('modalStatPills');
+    const student = allStudents.find(s => s.id === userId) || { id: userId, full_name: name, email };
     const listEl = document.getElementById('modalResultsList');
 
-    if (userResults.length === 0) {
-      pillsEl.innerHTML = '';
-      listEl.innerHTML = '<div class="empty-state"><p>This student has not taken any exams yet.</p></div>';
+    if (window.PrepTrackAcademicProfile) {
+      await window.PrepTrackAcademicProfile.render(listEl, {
+        student,
+        accessContext,
+        isOwnProfile: false
+      });
       return;
     }
 
-    const avg = (userResults.reduce((s, r) => s + parseFloat(r.percentage), 0) / userResults.length).toFixed(1);
-    const best = Math.max(...userResults.map(r => parseFloat(r.percentage))).toFixed(1);
-
-    pillsEl.innerHTML = `
-      <div class="stat-pill"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg> <strong>${userResults.length}</strong> Exams</div>
-      <div class="stat-pill"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg> Avg: <strong>${avg}%</strong></div>
-      <div class="stat-pill"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg> Best: <strong>${best}%</strong></div>
-    `;
-
-    const sorted = [...userResults].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
-    listEl.innerHTML = sorted.map(r => {
-      const pct = parseFloat(r.percentage);
-      const gradeClass = pct >= 75 ? 'grade-a' : pct >= 60 ? 'grade-b' : pct >= 50 ? 'grade-c' : 'grade-d';
-      const grade = pct >= 75 ? 'A' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : 'F';
-      const date = new Date(r.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-      return `
-        <div class="result-row">
-          <div>
-            <div style="font-weight:600;font-size:var(--text-sm);">${r.subject}</div>
-            <div style="font-size:var(--text-xs);color:var(--text-light);">${date} &bull; ${r.score}/${r.total} correct &bull; ${r.time_used || 'N/A'}</div>
-          </div>
-          <div style="display:flex;align-items:center;gap:var(--space-sm);">
-            <span style="font-weight:700;font-size:var(--text-base);">${pct.toFixed(1)}%</span>
-            <span class="grade-badge ${gradeClass}">${grade}</span>
-          </div>
-        </div>
-      `;
-    }).join('');
+    const userResults = allResults.filter(r => r.user_id === userId);
+    listEl.innerHTML = userResults.length ? userResults.map(r => `<div>${r.subject}: ${r.percentage}%</div>`).join('') : '<div class="empty-state"><p>No records found.</p></div>';
   };
+
+  // ─── Student Course Enrollment & Academic Metadata Modal ────────────────────
+  const enrollmentModal = document.getElementById('enrollmentModal');
+  window.openEnrollmentModal = async (userId) => {
+    if (isScopedLecturer || !enrollmentModal) return;
+    const student = allStudents.find(s => s.id === userId);
+    if (!student) return;
+    activeEnrollmentStudent = student;
+
+    document.getElementById('enrollModalStudentInfo').textContent = `${student.full_name || 'Student'} (${student.email || ''})`;
+    document.getElementById('metaIndexNumber').value = student.index_number || '';
+    document.getElementById('metaProgramme').value = student.programme || '';
+    document.getElementById('metaAcademicLevel').value = student.academic_level || '';
+    document.getElementById('metaAcademicYear').value = student.academic_year || '2025/2026';
+
+    const addSubjSel = document.getElementById('addEnrollSubjectSelect');
+    if (addSubjSel) {
+      addSubjSel.innerHTML = allSubjects.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+    }
+
+    renderStudentEnrollmentsList();
+    enrollmentModal.classList.add('active');
+  };
+
+  function renderStudentEnrollmentsList() {
+    if (!activeEnrollmentStudent) return;
+    const listEl = document.getElementById('studentEnrollmentsList');
+    const items = allEnrollments.filter(e => e.user_id === activeEnrollmentStudent.id);
+    if (!items.length) {
+      listEl.innerHTML = '<div style="font-size:12px; color:var(--text-light);">No explicit course enrollments yet.</div>';
+      return;
+    }
+    listEl.innerHTML = items.map(e => {
+      const subj = e.subjects || allSubjects.find(s => s.id === e.subject_id) || {};
+      return `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px;">
+          <div><strong>${subj.name || 'Course'}</strong> <span style="color:var(--text-light);">&bull; ${e.semester || 'Semester 1'} ${e.academic_year || ''}</span></div>
+          <button type="button" class="btn btn-sm btn-outline" style="color:var(--danger); border-color:var(--danger);" onclick="window.removeEnrollmentRow('${e.id}')">Remove</button>
+        </div>`;
+    }).join('');
+  }
+
+  window.removeEnrollmentRow = async (enrollId) => {
+    const { error } = await window.supaDB.removeStudentEnrollment(enrollId);
+    if (error) return window.showToast && window.showToast('Failed to remove enrollment: ' + error.message, 'error');
+    allEnrollments = allEnrollments.filter(e => e.id !== enrollId);
+    renderStudentEnrollmentsList();
+    applyFiltersAndRender();
+    if (window.showToast) window.showToast('Course enrollment removed.', 'success');
+  };
+
+  document.getElementById('closeEnrollmentModal')?.addEventListener('click', () => enrollmentModal.classList.remove('active'));
+  document.getElementById('saveAcademicMetaBtn')?.addEventListener('click', async () => {
+    if (!activeEnrollmentStudent) return;
+    const fields = {
+      index_number: document.getElementById('metaIndexNumber').value.trim() || null,
+      programme: document.getElementById('metaProgramme').value.trim() || null,
+      academic_level: document.getElementById('metaAcademicLevel').value || null,
+      academic_year: document.getElementById('metaAcademicYear').value.trim() || '2025/2026'
+    };
+    const { error } = await window.supaDB.updateStudentAcademicMeta(activeEnrollmentStudent.id, fields);
+    if (error) return window.showToast && window.showToast('Save failed: ' + error.message, 'error');
+    Object.assign(activeEnrollmentStudent, fields);
+    if (window.showToast) window.showToast('Academic details updated.', 'success');
+    loadStudents();
+  });
+
+  document.getElementById('addEnrollSubmitBtn')?.addEventListener('click', async () => {
+    if (!activeEnrollmentStudent) return;
+    const subjectId = document.getElementById('addEnrollSubjectSelect').value;
+    if (!subjectId) return;
+    const { data, error } = await window.supaDB.enrollStudentInCourse({
+      userId: activeEnrollmentStudent.id,
+      subjectId,
+      semester: document.getElementById('addEnrollSemester').value,
+      academicYear: document.getElementById('addEnrollYear').value.trim() || '2025/2026',
+      programme: activeEnrollmentStudent.programme || null,
+      academicLevel: activeEnrollmentStudent.academic_level || null
+    });
+    if (error) return window.showToast && window.showToast('Enroll failed: ' + error.message, 'error');
+    if (data) allEnrollments.push(data);
+    renderStudentEnrollmentsList();
+    applyFiltersAndRender();
+    if (window.showToast) window.showToast('Student enrolled in course.', 'success');
+  });
 
   document.getElementById('closeResultsModal').addEventListener('click', () => {
     document.getElementById('resultsModal').classList.remove('active');

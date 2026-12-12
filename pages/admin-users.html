@@ -186,26 +186,34 @@
     </aside>
 
     <script>
-      // Enforce Admin Permissions
-      if ((localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email')) === 'atoopase@gmail.com') {
-        document.getElementById('superAdminLink').style.display = 'flex';
-      } else {
-        try {
-          const perms = JSON.parse((localStorage.getItem('preptrack_admin_permissions') || localStorage.getItem('ntc_admin_permissions')) || '[]');
-          if (!perms.includes('manage_users')) {
-            alert('You do not have permission to manage users.');
-            window.location.href = 'dashboard.html';
-          }
-        } catch(e) {}
-      }
+      // Enforce Super Admin, Admin (manage_students or manage_users), or Lecturer Access
+      (function () {
+        const email = localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email');
+        const isSuperAdmin = email === 'atoopase@gmail.com';
+        const role = localStorage.getItem('preptrack_user_role');
+        const isLecturer = role === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
+        if (isSuperAdmin) {
+          document.getElementById('superAdminLink').style.display = 'flex';
+        } else if (isLecturer) {
+          // Lecturer sees scoped student list; sidebar is tuned by js/app.js
+        } else {
+          try {
+            const perms = JSON.parse((localStorage.getItem('preptrack_admin_permissions') || localStorage.getItem('ntc_admin_permissions')) || '[]');
+            if (!perms.includes('manage_students') && !perms.includes('manage_users')) {
+              alert('You do not have permission to manage students.');
+              window.location.href = 'dashboard.html';
+            }
+          } catch(e) {}
+        }
+      })();
     </script>
 
     <!-- Main Content -->
     <main class="dashboard-main">
       <div class="admin-header">
         <div class="admin-header-title">
-          <h1>Manage Students</h1>
-          <p>View all registered students, their exam results, and manage accounts.</p>
+          <h1 id="manageStudentsTitle">Manage Students</h1>
+          <p id="manageStudentsSubtitle">View registered students, course enrollments, academic profiles, and manage accounts.</p>
         </div>
         <div style="display:flex;gap:var(--space-sm);align-items:center;flex-wrap:wrap;">
           <select id="studentSort" class="admin-input" style="height:40px;width:auto;cursor:pointer;">
@@ -223,6 +231,20 @@
             <input type="text" id="studentSearch" class="admin-input" placeholder="Search students..." style="padding-left:38px;height:40px;width:100%;max-width:200px;">
           </div>
         </div>
+      </div>
+
+      <!-- Academic Filter Bar (Course, Level, Programme, Academic Year) -->
+      <div class="admin-card" style="padding:12px 16px; margin-bottom:var(--space-md); display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; align-items:center;">
+        <select id="filterCourseSelect" class="admin-input" style="height:38px;"><option value="">All Courses</option></select>
+        <select id="filterProgrammeSelect" class="admin-input" style="height:38px;"><option value="">All Programmes</option></select>
+        <select id="filterLevelSelect" class="admin-input" style="height:38px;">
+          <option value="">All Academic Levels</option>
+          <option value="Level 100">Level 100</option>
+          <option value="Level 200">Level 200</option>
+          <option value="Level 300">Level 300</option>
+          <option value="Level 400">Level 400</option>
+        </select>
+        <select id="filterYearSelect" class="admin-input" style="height:38px;"><option value="">All Academic Years</option></select>
       </div>
 
       <!-- Stats Row -->
@@ -265,12 +287,12 @@
     </main>
   </div>
 
-  <!-- Results Modal -->
+  <!-- Academic Profile & Results Modal -->
   <div class="results-modal-overlay" id="resultsModal">
-    <div class="results-modal">
+    <div class="results-modal" style="max-width:880px; width:95%; max-height:90vh; overflow-y:auto;">
       <div class="results-modal-header">
         <div>
-          <div class="results-modal-title" id="modalStudentName">Student Results</div>
+          <div class="results-modal-title" id="modalStudentName">Student Academic Profile</div>
           <div style="font-size:var(--text-sm);color:var(--text-light);" id="modalStudentEmail"></div>
         </div>
         <button class="modal-close-btn" id="closeResultsModal" aria-label="Close">
@@ -279,6 +301,55 @@
       </div>
       <div class="stat-pills" id="modalStatPills"></div>
       <div id="modalResultsList"></div>
+    </div>
+  </div>
+
+  <!-- Student Enrollment & Academic Meta Modal (Super Admin / Admin) -->
+  <div class="results-modal-overlay" id="enrollmentModal">
+    <div class="results-modal" style="max-width:560px; width:95%;">
+      <div class="results-modal-header">
+        <div>
+          <div class="results-modal-title">Student Enrollments &amp; Academic Details</div>
+          <div style="font-size:var(--text-sm);color:var(--text-light);" id="enrollModalStudentInfo"></div>
+        </div>
+        <button class="modal-close-btn" id="closeEnrollmentModal" aria-label="Close">&times;</button>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+        <div><label class="admin-label">Index Number</label><input type="text" id="metaIndexNumber" class="admin-input" placeholder="e.g. PS/CSC/22/001"></div>
+        <div><label class="admin-label">Programme</label><input type="text" id="metaProgramme" class="admin-input" placeholder="e.g. BSc Computer Eng."></div>
+        <div>
+          <label class="admin-label">Academic Level</label>
+          <select id="metaAcademicLevel" class="admin-input">
+            <option value="">—</option>
+            <option value="Level 100">Level 100</option>
+            <option value="Level 200">Level 200</option>
+            <option value="Level 300">Level 300</option>
+            <option value="Level 400">Level 400</option>
+          </select>
+        </div>
+        <div><label class="admin-label">Academic Year</label><input type="text" id="metaAcademicYear" class="admin-input" value="2025/2026"></div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; margin-bottom:16px;">
+        <button type="button" class="btn btn-sm btn-outline" id="saveAcademicMetaBtn">Save Academic Info</button>
+      </div>
+      <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;">
+      <div style="font-weight:700; margin-bottom:8px;">Enrolled Courses</div>
+      <div id="studentEnrollmentsList" style="display:flex; flex-direction:column; gap:6px; margin-bottom:14px;"></div>
+      <div style="display:grid; grid-template-columns:1.4fr 1fr 1fr auto; gap:8px; align-items:end;">
+        <div>
+          <label class="admin-label">Add Course</label>
+          <select id="addEnrollSubjectSelect" class="admin-input"></select>
+        </div>
+        <div>
+          <label class="admin-label">Semester</label>
+          <select id="addEnrollSemester" class="admin-input"><option value="Semester 1">Semester 1</option><option value="Semester 2">Semester 2</option></select>
+        </div>
+        <div>
+          <label class="admin-label">Year</label>
+          <input type="text" id="addEnrollYear" class="admin-input" value="2025/2026">
+        </div>
+        <button type="button" class="btn btn-primary" id="addEnrollSubmitBtn" style="height:40px;">Enroll</button>
+      </div>
     </div>
   </div>
 
@@ -320,9 +391,11 @@
   <div id="detailedPrintArea" style="display:none; padding: 20px; background: white;"></div>
 
   <script src="../js/supabase.js"></script>
-  <script src="../js/app.js?v=6"></script>
+  <script src="../js/supabase-attendance.js"></script>
+  <script src="../js/app.js?v=7"></script>
   <script src="../js/dashboard.js"></script>
-  <script src="../js/admin-users.js"></script>
+  <script src="../js/academic-profile.js?v=1"></script>
+  <script src="../js/admin-users.js?v=2"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

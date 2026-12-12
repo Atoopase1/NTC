@@ -143,7 +143,8 @@
     </aside>
     
     <!-- Main Content -->
-    <main class="dashboard-main student-dashboard">
+    <main class="dashboard-main" id="lecturerDashboardMain" style="display:none;"></main>
+    <main class="dashboard-main student-dashboard" id="studentDashboardMain">
       <!-- Simple Header -->
       <header class="dash-header">
         <div>
@@ -222,10 +223,12 @@
     </main>
   </div>
 
-  <script src="../js/supabase.js?v=4"></script>
-  <script src="../js/app.js?v=6"></script>
+  <script src="../js/supabase.js?v=5"></script>
+  <script src="../js/supabase-attendance.js"></script>
+  <script src="../js/app.js?v=7"></script>
   <script src="../js/auth.js?v=12"></script>
-  <script src="../js/dashboard.js?v=6"></script>
+  <script src="../js/lecturer-dashboard.js?v=1"></script>
+  <script src="../js/dashboard.js?v=7"></script>
   <script src="../js/campus-map-tab.js?v=2"></script>
   <script>
     if ('serviceWorker' in navigator) {

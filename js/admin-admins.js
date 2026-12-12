@@ -61,11 +61,39 @@ document.addEventListener('DOMContentLoaded', async () => {
   let currentTargetId = null;
   let searchedUser = null;
 
+  let allLecturers = [];
+  let allSubjects = [];
+  let linkedCandidateUser = null;
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  // Tabs
+  document.querySelectorAll('.super-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll('.super-tab-btn').forEach(b => {
+        b.className = b === btn ? 'btn btn-primary super-tab-btn' : 'btn btn-outline super-tab-btn';
+      });
+      const pLec = document.getElementById('tabPanelLecturers');
+      const pAdm = document.getElementById('tabPanelAdmins');
+      const pRep = document.getElementById('tabPanelReports');
+      if (pLec) pLec.style.display = tab === 'lecturers' ? 'block' : 'none';
+      if (pAdm) pAdm.style.display = tab === 'admins' ? 'block' : 'none';
+      if (pRep) pRep.style.display = tab === 'reports' ? 'block' : 'none';
+      if (tab === 'reports') loadReportsAndLogs();
+    });
+  });
+
   // Wait for Supabase to be ready
   const checkInterval = setInterval(() => {
     if (window.supaDB && window.getSupabaseClient && window.getSupabaseClient()) {
       clearInterval(checkInterval);
       loadAdmins();
+      loadLecturersAndCourses();
     }
   }, 100);
 
@@ -472,4 +500,403 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
   }
+
+  // ─── Multi-Lecturer Management & Course Assignments ───────────────────────
+  async function loadLecturersAndCourses() {
+    const loading = document.getElementById('lecturersLoading');
+    const empty = document.getElementById('lecturersEmpty');
+    const tbodyLec = document.getElementById('lecturersTableBody');
+    if (loading) loading.style.display = 'block';
+    if (empty) empty.style.display = 'none';
+
+    try {
+      const [lecRes, subjRes] = await Promise.all([
+        window.supaDB.getLecturersWithAssignments(),
+        window.supaDB.getSubjects()
+      ]);
+      allLecturers = lecRes.data || [];
+      allSubjects = Array.isArray(subjRes) ? subjRes : (subjRes?.data || []);
+
+      const statEl = document.getElementById('statTotalLecturers');
+      if (statEl) statEl.textContent = allLecturers.length;
+
+      populateModalSelects();
+      renderLecturersTable(allLecturers);
+    } catch (err) {
+      console.error('Failed loading lecturers:', err);
+      if (window.showToast) window.showToast('Failed to load lecturers: ' + (err.message || err), 'error');
+    } finally {
+      if (loading) loading.style.display = 'none';
+    }
+  }
+
+  function populateModalSelects() {
+    const lecSelect = document.getElementById('assignLecturerSelect');
+    const courseSelect = document.getElementById('assignCourseSelect');
+    const auditCourseFilter = document.getElementById('auditCourseFilter');
+
+    if (lecSelect) {
+      lecSelect.innerHTML = allLecturers.map(l =>
+        `<option value="${escHtml(l.user_id)}">${escHtml(l.full_name)} (${escHtml(l.staff_id)})</option>`
+      ).join('');
+    }
+    if (courseSelect) {
+      courseSelect.innerHTML = allSubjects.map(s =>
+        `<option value="${escHtml(s.id)}">${escHtml(s.name)}${s.course_code ? ' (' + escHtml(s.course_code) + ')' : ''}</option>`
+      ).join('');
+    }
+    if (auditCourseFilter) {
+      const current = auditCourseFilter.value;
+      auditCourseFilter.innerHTML = '<option value="">All Courses</option>' +
+        allSubjects.map(s => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join('');
+      if (current) auditCourseFilter.value = current;
+    }
+  }
+
+  function renderLecturersTable(list) {
+    const tbodyLec = document.getElementById('lecturersTableBody');
+    const empty = document.getElementById('lecturersEmpty');
+    if (!tbodyLec) return;
+
+    if (!list || list.length === 0) {
+      tbodyLec.innerHTML = '';
+      if (empty) empty.style.display = 'block';
+      return;
+    }
+    if (empty) empty.style.display = 'none';
+
+    tbodyLec.innerHTML = list.map(lec => {
+      const assignments = (lec.assignments || []).filter(a => a.is_active !== false);
+      const coursesHtml = assignments.length === 0
+        ? '<span style="color:var(--text-light);font-size:12px;">No courses assigned yet</span>'
+        : assignments.map(a => {
+            const cName = a.subjects ? a.subjects.name : 'Course';
+            return `
+              <div style="display:inline-flex; align-items:center; gap:6px; padding:4px 8px; margin:2px; border-radius:6px; background:var(--primary-ghost, rgba(37,99,235,0.08)); border:1px solid var(--border); font-size:12px;">
+                <div>
+                  <strong>${escHtml(cName)}</strong>
+                  <span style="color:var(--text-light);"> &bull; ${escHtml(a.programme || 'General')} (${escHtml(a.academic_level || 'All Levels')}) &bull; ${escHtml(a.semester)} ${escHtml(a.academic_year)}</span>
+                </div>
+                <button type="button" class="btn-edit-assign" data-assign-id="${escHtml(a.id)}" data-lecturer-id="${escHtml(lec.user_id)}" title="Edit assignment" style="border:none;background:none;cursor:pointer;color:var(--primary);font-weight:700;">&#9998;</button>
+                <button type="button" class="btn-remove-assign" data-assign-id="${escHtml(a.id)}" title="Remove assignment" style="border:none;background:none;cursor:pointer;color:var(--danger);font-weight:700;">&times;</button>
+              </div>
+            `;
+          }).join('');
+
+      const statusBadge = lec.is_active
+        ? '<span class="badge badge-success">Active</span>'
+        : '<span class="badge badge-danger">Suspended</span>';
+
+      return `
+        <tr>
+          <td><strong>${escHtml(lec.staff_id)}</strong></td>
+          <td>
+            <div style="font-weight:700;">${escHtml(lec.title ? lec.title + ' ' : '')}${escHtml(lec.full_name)}</div>
+            <div style="font-size:12px; color:var(--text-light);">${escHtml(lec.email)}${lec.phone ? ' &bull; ' + escHtml(lec.phone) : ''}</div>
+            ${lec.department ? `<div style="font-size:11px; color:var(--text-light);">${escHtml(lec.department)}</div>` : ''}
+          </td>
+          <td>${coursesHtml}</td>
+          <td>${statusBadge}</td>
+          <td>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-primary btn-assign-for-lec" data-user-id="${escHtml(lec.user_id)}">+ Course</button>
+              <button type="button" class="btn btn-sm btn-outline btn-edit-lec" data-user-id="${escHtml(lec.user_id)}">Edit</button>
+              <button type="button" class="btn btn-sm btn-outline btn-toggle-lec" data-user-id="${escHtml(lec.user_id)}" data-active="${lec.is_active ? '1' : '0'}" style="border-color:${lec.is_active ? 'var(--danger)' : 'var(--success)'}; color:${lec.is_active ? 'var(--danger)' : 'var(--success)'};">
+                ${lec.is_active ? 'Suspend' : 'Reactivate'}
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tbodyLec.querySelectorAll('.btn-assign-for-lec').forEach(b => {
+      b.onclick = () => openAssignModal(b.dataset.userId, null);
+    });
+    tbodyLec.querySelectorAll('.btn-edit-assign').forEach(b => {
+      b.onclick = () => openAssignModal(b.dataset.lecturerId, b.dataset.assignId);
+    });
+    tbodyLec.querySelectorAll('.btn-remove-assign').forEach(b => {
+      b.onclick = async () => {
+        if (!confirm('Remove this course assignment from the lecturer?')) return;
+        const { error } = await window.supaDB.removeLecturerAssignment(b.dataset.assignId);
+        if (error) return window.showToast && window.showToast('Failed to remove assignment: ' + error.message, 'error');
+        if (window.showToast) window.showToast('Course assignment removed.', 'success');
+        loadLecturersAndCourses();
+      };
+    });
+    tbodyLec.querySelectorAll('.btn-edit-lec').forEach(b => {
+      b.onclick = () => openEditLecturerModal(b.dataset.userId);
+    });
+    tbodyLec.querySelectorAll('.btn-toggle-lec').forEach(b => {
+      b.onclick = async () => {
+        const nextActive = b.dataset.active !== '1';
+        if (!nextActive && !confirm('Suspend this lecturer? They will lose portal access until reactivated.')) return;
+        const { error } = await window.supaDB.toggleLecturerActive(b.dataset.userId, nextActive);
+        if (error) return window.showToast && window.showToast('Action failed: ' + error.message, 'error');
+        if (window.showToast) window.showToast(nextActive ? 'Lecturer reactivated.' : 'Lecturer suspended.', 'success');
+        loadLecturersAndCourses();
+      };
+    });
+  }
+
+  // Search lecturers
+  const lecturerSearchInput = document.getElementById('lecturerSearchInput');
+  if (lecturerSearchInput) {
+    lecturerSearchInput.addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      if (!q) return renderLecturersTable(allLecturers);
+      const filtered = allLecturers.filter(l =>
+        (l.full_name || '').toLowerCase().includes(q) ||
+        (l.staff_id || '').toLowerCase().includes(q) ||
+        (l.email || '').toLowerCase().includes(q) ||
+        (l.department || '').toLowerCase().includes(q) ||
+        (l.assignments || []).some(a => (a.subjects && a.subjects.name || '').toLowerCase().includes(q))
+      );
+      renderLecturersTable(filtered);
+    });
+  }
+
+  // Mode toggle: New Lecturer vs Link Existing Profile
+  const modeCreateBtn = document.getElementById('modeCreateLecturerBtn');
+  const modeLinkBtn = document.getElementById('modeLinkLecturerBtn');
+  const createLecForm = document.getElementById('createLecturerForm');
+  const linkLecPanel = document.getElementById('linkLecturerPanel');
+  if (modeCreateBtn && modeLinkBtn) {
+    modeCreateBtn.onclick = () => {
+      modeCreateBtn.className = 'btn btn-sm btn-primary';
+      modeLinkBtn.className = 'btn btn-sm btn-outline';
+      if (createLecForm) createLecForm.style.display = 'grid';
+      if (linkLecPanel) linkLecPanel.style.display = 'none';
+    };
+    modeLinkBtn.onclick = () => {
+      modeLinkBtn.className = 'btn btn-sm btn-primary';
+      modeCreateBtn.className = 'btn btn-sm btn-outline';
+      if (createLecForm) createLecForm.style.display = 'none';
+      if (linkLecPanel) linkLecPanel.style.display = 'block';
+    };
+  }
+
+  if (createLecForm) {
+    createLecForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('createLecturerSubmitBtn');
+      const payload = {
+        staffId: document.getElementById('lecStaffId').value.trim(),
+        fullName: document.getElementById('lecFullName').value.trim(),
+        email: document.getElementById('lecEmail').value.trim(),
+        password: document.getElementById('lecPassword').value,
+        phone: document.getElementById('lecPhone').value.trim(),
+        department: document.getElementById('lecDepartment').value.trim(),
+        title: document.getElementById('lecTitle').value.trim() || 'Lecturer'
+      };
+      if (btn) { btn.disabled = true; btn.textContent = 'Creating...'; }
+      try {
+        const { error } = await window.supaDB.createLecturerAccount(payload);
+        if (error) throw error;
+        if (window.showToast) window.showToast(`Lecturer ${payload.fullName} created!`, 'success');
+        createLecForm.reset();
+        document.getElementById('lecTitle').value = 'Lecturer';
+        loadLecturersAndCourses();
+      } catch (err) {
+        console.error('Create lecturer failed:', err);
+        if (window.showToast) window.showToast('Failed to create lecturer: ' + (err.message || err), 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Create Lecturer Account'; }
+      }
+    });
+  }
+
+  // Link Existing Profile workflow
+  const linkSearchBtn = document.getElementById('linkProfileSearchBtn');
+  if (linkSearchBtn) {
+    linkSearchBtn.onclick = async () => {
+      const q = document.getElementById('linkProfileSearchInput').value.trim();
+      if (!q) return;
+      const client = window.getSupabaseClient();
+      const { data, error } = await client
+        .from('profiles')
+        .select('*')
+        .or(`email.ilike.%${q}%,full_name.ilike.%${q}%`)
+        .limit(5);
+      if (error || !data || !data.length) {
+        if (window.showToast) window.showToast('No matching user profile found.', 'warning');
+        return;
+      }
+      const found = data[0];
+      if (found.email === SUPER_ADMIN_EMAIL) {
+        if (window.showToast) window.showToast('Cannot reassign Super Admin account.', 'error');
+        return;
+      }
+      linkedCandidateUser = found;
+      document.getElementById('linkFoundName').textContent = found.full_name || 'User';
+      document.getElementById('linkFoundEmail').textContent = `${found.email} (current role: ${found.role || 'student'})`;
+      document.getElementById('linkProfileFoundBox').style.display = 'block';
+    };
+  }
+
+  const confirmLinkBtn = document.getElementById('confirmLinkLecturerBtn');
+  if (confirmLinkBtn) {
+    confirmLinkBtn.onclick = async () => {
+      if (!linkedCandidateUser) return;
+      const staffId = document.getElementById('linkStaffId').value.trim();
+      if (!staffId) return window.showToast && window.showToast('Staff ID is required.', 'warning');
+      const { error } = await window.supaDB.associateLecturerProfile({
+        userId: linkedCandidateUser.id,
+        staffId,
+        fullName: linkedCandidateUser.full_name || linkedCandidateUser.email,
+        email: linkedCandidateUser.email,
+        phone: document.getElementById('linkPhone').value.trim(),
+        department: document.getElementById('linkDept').value.trim(),
+        title: document.getElementById('linkTitle').value.trim() || 'Lecturer'
+      });
+      if (error) return window.showToast && window.showToast('Link failed: ' + error.message, 'error');
+      if (window.showToast) window.showToast('User associated as Lecturer.', 'success');
+      document.getElementById('linkProfileFoundBox').style.display = 'none';
+      linkedCandidateUser = null;
+      loadLecturersAndCourses();
+    };
+  }
+
+  // Course Assignment Modal handlers
+  const assignCourseModal = document.getElementById('assignCourseModal');
+  function openAssignModal(lecturerUserId, assignmentId) {
+    if (!assignCourseModal) return;
+    populateModalSelects();
+    document.getElementById('assignEditId').value = assignmentId || '';
+    document.getElementById('assignCourseModalTitle').textContent = assignmentId ? 'Edit Course Assignment' : 'Assign Course to Lecturer';
+    if (lecturerUserId) document.getElementById('assignLecturerSelect').value = lecturerUserId;
+    if (assignmentId) {
+      const lec = allLecturers.find(l => l.user_id === lecturerUserId);
+      const a = lec && (lec.assignments || []).find(item => item.id === assignmentId);
+      if (a) {
+        document.getElementById('assignCourseSelect').value = a.subject_id;
+        document.getElementById('assignProgramme').value = a.programme || 'General';
+        document.getElementById('assignAcademicLevel').value = a.academic_level || 'All Levels';
+        document.getElementById('assignSemester').value = a.semester || 'Semester 1';
+        document.getElementById('assignAcademicYear').value = a.academic_year || '2025/2026';
+      }
+    }
+    assignCourseModal.classList.add('active');
+  }
+  const openGlobalAssignBtn = document.getElementById('openAssignCourseGlobalBtn');
+  if (openGlobalAssignBtn) openGlobalAssignBtn.onclick = () => openAssignModal(null, null);
+  const closeAssignBtn = document.getElementById('closeAssignCourseModal');
+  const cancelAssignBtn = document.getElementById('cancelAssignCourseBtn');
+  if (closeAssignBtn) closeAssignBtn.onclick = () => assignCourseModal.classList.remove('active');
+  if (cancelAssignBtn) cancelAssignBtn.onclick = () => assignCourseModal.classList.remove('active');
+
+  const assignCourseForm = document.getElementById('assignCourseForm');
+  if (assignCourseForm) {
+    assignCourseForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('assignEditId').value;
+      const fields = {
+        lecturerUserId: document.getElementById('assignLecturerSelect').value,
+        subjectId: document.getElementById('assignCourseSelect').value,
+        programme: document.getElementById('assignProgramme').value.trim() || 'General',
+        academicLevel: document.getElementById('assignAcademicLevel').value,
+        semester: document.getElementById('assignSemester').value,
+        academicYear: document.getElementById('assignAcademicYear').value.trim() || '2025/2026'
+      };
+      let res;
+      if (editId) {
+        res = await window.supaDB.updateLecturerAssignment(editId, {
+          subject_id: fields.subjectId,
+          programme: fields.programme,
+          academic_level: fields.academicLevel,
+          semester: fields.semester,
+          academic_year: fields.academicYear
+        });
+      } else {
+        res = await window.supaDB.assignLecturerCourse(fields);
+      }
+      if (res.error) return window.showToast && window.showToast('Assignment error: ' + res.error.message, 'error');
+      if (window.showToast) window.showToast('Course assignment saved.', 'success');
+      assignCourseModal.classList.remove('active');
+      loadLecturersAndCourses();
+    });
+  }
+
+  // Edit Lecturer Profile Modal
+  const editLecModal = document.getElementById('editLecturerModal');
+  function openEditLecturerModal(userId) {
+    const lec = allLecturers.find(l => l.user_id === userId);
+    if (!lec || !editLecModal) return;
+    document.getElementById('editLecUserId').value = lec.user_id;
+    document.getElementById('editLecStaffId').value = lec.staff_id || '';
+    document.getElementById('editLecFullName').value = lec.full_name || '';
+    document.getElementById('editLecPhone').value = lec.phone || '';
+    document.getElementById('editLecDept').value = lec.department || '';
+    document.getElementById('editLecTitle').value = lec.title || 'Lecturer';
+    editLecModal.classList.add('active');
+  }
+  const closeEditLecBtn = document.getElementById('closeEditLecturerModal');
+  const cancelEditLecBtn = document.getElementById('cancelEditLecturerBtn');
+  if (closeEditLecBtn) closeEditLecBtn.onclick = () => editLecModal.classList.remove('active');
+  if (cancelEditLecBtn) cancelEditLecBtn.onclick = () => editLecModal.classList.remove('active');
+
+  const editLecForm = document.getElementById('editLecturerForm');
+  if (editLecForm) {
+    editLecForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const userId = document.getElementById('editLecUserId').value;
+      const { error } = await window.supaDB.updateLecturerProfile(userId, {
+        staff_id: document.getElementById('editLecStaffId').value.trim(),
+        full_name: document.getElementById('editLecFullName').value.trim(),
+        phone: document.getElementById('editLecPhone').value.trim(),
+        department: document.getElementById('editLecDept').value.trim(),
+        title: document.getElementById('editLecTitle').value.trim()
+      });
+      if (error) return window.showToast && window.showToast('Update failed: ' + error.message, 'error');
+      if (window.showToast) window.showToast('Lecturer details updated.', 'success');
+      editLecModal.classList.remove('active');
+      loadLecturersAndCourses();
+    });
+  }
+
+  // ─── Institution Reports & Audit Logs ─────────────────────────────────────
+  async function loadReportsAndLogs() {
+    const courseId = document.getElementById('auditCourseFilter') ? document.getElementById('auditCourseFilter').value : '';
+    try {
+      const [studentsRes, assessmentsRes, sessionsRes, logsRes] = await Promise.all([
+        window.supaDB.getAllStudents(),
+        window.supaDB.getCourseAssessments(),
+        window.supaAttendance ? window.supaAttendance.getAttendanceSessions() : Promise.resolve({ data: [] }),
+        window.supaDB.getAcademicAuditLogs({ limit: 100, courseId: courseId || undefined })
+      ]);
+
+      const activeLecs = allLecturers.filter(l => l.is_active).length;
+      const activeAssigns = allLecturers.reduce((acc, l) => acc + (l.assignments || []).filter(a => a.is_active !== false).length, 0);
+      document.getElementById('repLecturersCount').textContent = activeLecs;
+      document.getElementById('repAssignmentsCount').textContent = activeAssigns;
+      document.getElementById('repStudentsCount').textContent = (studentsRes.data || []).length;
+      document.getElementById('repAssessmentsCount').textContent = (assessmentsRes.data || []).length;
+      document.getElementById('repSessionsCount').textContent = (sessionsRes.data || []).length;
+
+      const tbodyLogs = document.getElementById('auditLogsTableBody');
+      const logs = logsRes.data || [];
+      if (tbodyLogs) {
+        if (!logs.length) {
+          tbodyLogs.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-light);padding:20px;">No audit logs recorded yet.</td></tr>';
+        } else {
+          tbodyLogs.innerHTML = logs.map(log => `
+            <tr>
+              <td style="font-size:12px;">${new Date(log.created_at).toLocaleString()}</td>
+              <td><div style="font-weight:600;font-size:12px;">${escHtml(log.actor_email || 'System')}</div><span class="badge badge-secondary" style="font-size:10px;">${escHtml(log.actor_role || '')}</span></td>
+              <td><span class="badge badge-primary">${escHtml(log.action)}</span></td>
+              <td style="font-size:12px;">${escHtml(log.entity_type)}</td>
+              <td style="font-size:12px;">${escHtml(log.summary || '')}</td>
+            </tr>
+          `).join('');
+        }
+      }
+    } catch (err) {
+      console.error('Failed loading reports/audit logs:', err);
+    }
+  }
+  const refreshLogsBtn = document.getElementById('refreshAuditLogsBtn');
+  if (refreshLogsBtn) refreshLogsBtn.onclick = loadReportsAndLogs;
+  const auditCourseFilter = document.getElementById('auditCourseFilter');
+  if (auditCourseFilter) auditCourseFilter.onchange = loadReportsAndLogs;
 });

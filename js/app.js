@@ -185,11 +185,125 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // === Admin View Switching ===
+  // === Admin & Lecturer Role Navigation ===
+  const userRole = localStorage.getItem('preptrack_user_role') || '';
   const isAdmin = (localStorage.getItem('preptrack_is_admin') || localStorage.getItem('ntc_is_admin')) === 'true';
+  const isLecturer = !isAdmin && (userRole === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true');
+  const isSuperAdminEmail = (localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email')) === 'atoopase@gmail.com';
   const isAdminSidebar = document.querySelector('.admin-sidebar');
 
-  if (isAdmin) {
+  if (isAdminSidebar) {
+    const superLink = document.getElementById('superAdminLink');
+    if (superLink) {
+      superLink.style.display = isSuperAdminEmail ? 'flex' : 'none';
+    }
+  }
+
+  if (isLecturer) {
+    const sidebarBadge = document.querySelector('.sidebar-badge');
+    if (sidebarBadge) sidebarBadge.textContent = 'LECTURER';
+
+    const sidebarNav = document.querySelector('.sidebar-nav');
+    if (sidebarNav) {
+      if (isAdminSidebar) {
+        const currentFile = window.location.pathname.split('/').pop() || '';
+        const hiddenForLecturer = ['admin-lessons.html', 'admin-past-questions.html', 'admin-admins.html'];
+        sidebarNav.querySelectorAll('a.sidebar-link').forEach(link => {
+          const href = link.getAttribute('href') || '';
+          if (hiddenForLecturer.some(f => href.includes(f)) || link.id === 'superAdminLink') {
+            link.style.display = 'none';
+          }
+          if (href.includes('admin-users.html')) {
+            const labelNodes = [...link.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim());
+            if (labelNodes.length) labelNodes[labelNodes.length - 1].textContent = ' My Students';
+          }
+          if (href.includes('admin-exams.html')) {
+            const labelNodes = [...link.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim());
+            if (labelNodes.length) labelNodes[labelNodes.length - 1].textContent = ' Assessments & Exams';
+          }
+        });
+
+        const firstSection = sidebarNav.querySelector('.sidebar-section');
+        if (firstSection && !sidebarNav.querySelector('a[href="dashboard.html"]')) {
+          const dashLink = document.createElement('a');
+          dashLink.href = 'dashboard.html';
+          dashLink.className = 'sidebar-link' + (currentFile === 'dashboard.html' ? ' active' : '');
+          dashLink.innerHTML = `
+            <span class="sidebar-icon">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+            </span>
+            Lecturer Dashboard
+          `;
+          const sectionTitle = firstSection.querySelector('.sidebar-section-title');
+          if (sectionTitle) {
+            sectionTitle.textContent = 'Lecturer Portal';
+            sectionTitle.insertAdjacentElement('afterend', dashLink);
+          } else {
+            firstSection.prepend(dashLink);
+          }
+        }
+      } else {
+        const currentFile = window.location.pathname.split('/').pop() || '';
+        const accountSection = [...sidebarNav.querySelectorAll('.sidebar-section')].find(sec => sec.querySelector('a[href="profile.html"]'));
+        sidebarNav.innerHTML = '';
+        const lecSection = document.createElement('div');
+        lecSection.className = 'sidebar-section';
+        lecSection.innerHTML = `
+          <div class="sidebar-section-title">Lecturer Portal</div>
+          <a href="dashboard.html" class="sidebar-link ${currentFile === 'dashboard.html' ? 'active' : ''}">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg></span>
+            Lecturer Dashboard
+          </a>
+          <a href="admin-users.html" class="sidebar-link ${currentFile === 'admin-users.html' ? 'active' : ''}">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></span>
+            My Students
+          </a>
+          <a href="admin-attendance.html" class="sidebar-link ${currentFile === 'admin-attendance.html' ? 'active' : ''}">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
+            Attendance
+          </a>
+          <a href="admin-exams.html" class="sidebar-link ${currentFile === 'admin-exams.html' ? 'active' : ''}">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+            Assessments & Exams
+          </a>
+        `;
+        sidebarNav.appendChild(lecSection);
+        if (accountSection) {
+          const cleanAccount = accountSection.cloneNode(true);
+          sidebarNav.appendChild(cleanAccount);
+        } else {
+          const accDiv = document.createElement('div');
+          accDiv.className = 'sidebar-section';
+          accDiv.innerHTML = `
+            <div class="sidebar-section-title">Account</div>
+            <a href="profile.html" class="sidebar-link ${currentFile === 'profile.html' ? 'active' : ''}">
+              <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+              My Profile
+            </a>
+          `;
+          sidebarNav.appendChild(accDiv);
+        }
+      }
+    }
+
+    const dropdownMenu = document.getElementById('userDropdownMenu');
+    if (dropdownMenu) {
+      const divider = document.createElement('div');
+      divider.className = 'dropdown-divider';
+      const lecLink = document.createElement('a');
+      lecLink.className = 'dropdown-item';
+      lecLink.href = 'dashboard.html';
+      lecLink.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/></svg> Lecturer Dashboard`;
+      const lastDivider = [...dropdownMenu.querySelectorAll('.dropdown-divider')].pop();
+      if (lastDivider) {
+        dropdownMenu.insertBefore(divider, lastDivider);
+        dropdownMenu.insertBefore(lecLink, lastDivider);
+      } else {
+        dropdownMenu.appendChild(divider);
+        dropdownMenu.appendChild(lecLink);
+      }
+    }
+  } else if (isAdmin) {
     // --- Inject into user dropdown (works on all pages) ---
     const dropdownMenu = document.getElementById('userDropdownMenu');
     if (dropdownMenu) {

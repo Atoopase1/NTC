@@ -192,37 +192,145 @@
     </aside>
 
     <script>
-      // Enforce Admin Permissions
-      if ((localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email')) === 'atoopase@gmail.com') {
-        document.getElementById('superAdminLink').style.display = 'flex';
-      } else {
-        try {
-          const perms = JSON.parse((localStorage.getItem('preptrack_admin_permissions') || localStorage.getItem('ntc_admin_permissions')) || '[]');
-          if (!perms.includes('manage_exams')) {
-            alert('You do not have permission to manage exams.');
-            window.location.href = 'dashboard.html';
-          }
-        } catch (e) { }
-      }
+      // Enforce Super Admin, Admin (manage_exams), or Lecturer Access
+      (function () {
+        const email = localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email');
+        const role = localStorage.getItem('preptrack_user_role');
+        const isLecturer = role === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
+        if (email === 'atoopase@gmail.com') {
+          document.getElementById('superAdminLink').style.display = 'flex';
+        } else if (isLecturer) {
+          // Lecturer access validated asynchronously in admin-exams.js
+        } else {
+          try {
+            const perms = JSON.parse((localStorage.getItem('preptrack_admin_permissions') || localStorage.getItem('ntc_admin_permissions')) || '[]');
+            if (!perms.includes('manage_exams')) {
+              alert('You do not have permission to manage exams.');
+              window.location.href = 'dashboard.html';
+            }
+          } catch (e) { }
+        }
+      })();
     </script>
 
     <!-- Main Content -->
     <main class="dashboard-main">
       <div class="admin-header">
         <div class="admin-header-title">
-          <h1>Scheduled Exams</h1>
-          <p>Create and manage live examinations with strict start and end times.</p>
+          <h1>Assessments &amp; Scheduled Exams</h1>
+          <p>Create course assessments, enter class-wide marks, finalize results, and manage scheduled examinations.</p>
         </div>
       </div>
 
       <!-- Tabs -->
       <div class="admin-tabs">
-        <button class="admin-tab active" data-tab="manage-exams">Manage Exams</button>
-        <button class="admin-tab" data-tab="create-exam">Schedule New Exam</button>
+        <button class="admin-tab active" data-tab="course-assessments" id="tabBtnAssessments">Course Assessments &amp; Marks</button>
+        <button class="admin-tab" data-tab="manage-exams" id="tabBtnManageExams">Scheduled MCQ Exams</button>
+        <button class="admin-tab" data-tab="create-exam" id="tabBtnCreateExam">Schedule MCQ Exam</button>
+      </div>
+
+      <!-- Tab Content: Course Assessments & Marks Entry -->
+      <div id="course-assessments" class="tab-content active reveal delay-1">
+        <div class="admin-card" style="padding:var(--space-lg); margin-bottom:var(--space-lg);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+              <h2 style="font-size:1.15rem; font-weight:700; margin:0 0 4px;" id="assessmentFormHeading">Create Course Assessment</h2>
+              <p style="font-size:13px; color:var(--text-light); margin:0;">Class tests, quizzes, assignments, practicals, mid-semester tests, and examinations for your courses.</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="resetAssessmentFormBtn" style="display:none;">Cancel Edit</button>
+          </div>
+          <form id="courseAssessmentForm" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:12px;">
+            <input type="hidden" id="caEditId" value="">
+            <div>
+              <label class="admin-label">Assessment Title *</label>
+              <input type="text" id="caTitle" class="admin-input" placeholder="e.g. Quiz 1: Logic Gates" required>
+            </div>
+            <div>
+              <label class="admin-label">Course *</label>
+              <select id="caCourseSelect" class="admin-input" required></select>
+            </div>
+            <div>
+              <label class="admin-label">Assessment Type *</label>
+              <select id="caType" class="admin-input" required>
+                <option value="class_test">Class Test</option>
+                <option value="quiz">Quiz</option>
+                <option value="assignment">Assignment</option>
+                <option value="practical">Practical Assessment</option>
+                <option value="mid_semester">Mid-Semester Assessment</option>
+                <option value="exam">Examination</option>
+              </select>
+            </div>
+            <div>
+              <label class="admin-label">Maximum Marks *</label>
+              <input type="number" id="caMaxMarks" class="admin-input" min="1" step="0.5" value="20" required>
+            </div>
+            <div>
+              <label class="admin-label">Assessment Date *</label>
+              <input type="date" id="caDate" class="admin-input" required>
+            </div>
+            <div>
+              <label class="admin-label">Academic Year</label>
+              <input type="text" id="caYear" class="admin-input" value="2025/2026" required>
+            </div>
+            <div>
+              <label class="admin-label">Semester</label>
+              <select id="caSemester" class="admin-input">
+                <option value="Semester 1">Semester 1</option>
+                <option value="Semester 2">Semester 2</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:flex-end; gap:10px;">
+              <label style="display:flex; align-items:center; gap:6px; font-size:13px; margin-bottom:10px; cursor:pointer;">
+                <input type="checkbox" id="caPublishCb" checked style="width:16px;height:16px;">
+                <span>Publish to Students</span>
+              </label>
+            </div>
+            <div style="grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+              <input type="text" id="caInstructions" class="admin-input" placeholder="Optional assessment instructions or topic notes..." style="flex:1; min-width:240px;">
+              <button type="submit" class="btn btn-primary" id="caSaveBtn">Create Assessment</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="admin-card" style="padding:var(--space-lg);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <h2 style="font-size:1.1rem; font-weight:700; margin:0;">Course Assessments Directory</h2>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <select id="caFilterCourse" class="admin-input" style="min-width:170px;"><option value="">All Courses</option></select>
+              <select id="caFilterType" class="admin-input" style="min-width:150px;">
+                <option value="">All Types</option>
+                <option value="class_test">Class Test</option>
+                <option value="quiz">Quiz</option>
+                <option value="assignment">Assignment</option>
+                <option value="practical">Practical</option>
+                <option value="mid_semester">Mid-Semester</option>
+                <option value="exam">Examination</option>
+              </select>
+            </div>
+          </div>
+          <div class="admin-table-container">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Course</th>
+                  <th>Type</th>
+                  <th>Max Marks</th>
+                  <th>Date &amp; Term</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="courseAssessmentsTableBody">
+                <tr><td colspan="7" style="text-align:center;color:var(--text-light);">Loading course assessments...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <!-- Tab Content: Manage Exams -->
-      <div id="manage-exams" class="tab-content active reveal delay-2">
+      <div id="manage-exams" class="tab-content reveal delay-2">
         <div class="admin-card">
           <div class="admin-table-container">
             <table class="admin-table">
@@ -321,10 +429,50 @@
     </main>
   </div>
 
+  <!-- Class-Wide Marks Entry Modal -->
+  <div class="modal-overlay" id="marksEntryModal">
+    <div class="modal-content" style="max-width:860px; width:95%; max-height:90vh; overflow-y:auto;">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="marksModalTitle">Enter Assessment Marks</h2>
+          <div style="font-size:13px; color:var(--text-light);" id="marksModalSubtitle"></div>
+        </div>
+        <button class="modal-close" id="closeMarksModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="marksLockedBanner" style="display:none; padding:10px 14px; border-radius:8px; background:rgba(245,158,11,0.12); color:#b45309; font-weight:600; font-size:13px; margin-bottom:12px;">
+          This assessment is finalized and locked. Only a Super Admin can modify finalized marks.
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <input type="text" id="marksStudentSearch" class="admin-input" placeholder="Search enrolled students..." style="max-width:260px;">
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" id="finalizeAssessmentFromModalBtn" style="border-color:#d97706; color:#b45309;">Finalize &amp; Lock Results</button>
+            <button type="button" class="btn btn-primary btn-sm" id="saveAllMarksBtn">Save All Marks</button>
+          </div>
+        </div>
+        <div class="admin-table-container">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Student</th>
+                <th>Index No.</th>
+                <th>Marks (Max: <span id="marksModalMaxLabel">0</span>)</th>
+                <th>% / Grade</th>
+                <th>Lecturer Feedback</th>
+              </tr>
+            </thead>
+            <tbody id="marksEntryTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="../js/supabase.js"></script>
-  <script src="../js/app.js?v=6"></script>
+  <script src="../js/app.js?v=7"></script>
   <script src="../js/dashboard.js"></script>
-  <script src="../js/admin-exams.js"></script>
+  <script src="../js/admin-exams.js?v=2"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

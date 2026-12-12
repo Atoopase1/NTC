@@ -52,6 +52,23 @@ document.addEventListener('DOMContentLoaded', () => {
         if (user) {
           history = await window.supaDB.getExamHistory(user.id);
           history = await filterToSelectedSubjects(history, user.id);
+
+          const academicEl = document.getElementById('studentAcademicRecordSection');
+          if (academicEl && window.PrepTrackAcademicProfile) {
+            const accessContext = window.supaAuth.getUserAccessContext
+              ? await window.supaAuth.getUserAccessContext()
+              : { user, profile: null, role: 'student' };
+            const stuObj = accessContext.profile || {
+              id: user.id,
+              full_name: (user.user_metadata && user.user_metadata.full_name) || user.email,
+              email: user.email
+            };
+            window.PrepTrackAcademicProfile.render(academicEl, {
+              student: stuObj,
+              accessContext,
+              isOwnProfile: true
+            });
+          }
         }
       } catch(e) {
         console.warn('Could not fetch exam history from Supabase:', e);

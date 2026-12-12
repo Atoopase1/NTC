@@ -109,12 +109,11 @@ document.addEventListener('DOMContentLoaded', async () => {
           ));
         }
         
-        // Fetch profiles (fail silently)
+        // Fetch public display names via safe RPC (fail silently)
         try {
-          const client = window.getSupabaseClient ? window.getSupabaseClient() : null;
-          if (client) {
-            const { data: profiles } = await client.from('profiles').select('id, full_name');
-            if (profiles) {
+          if (window.supaDB && typeof window.supaDB.getPublicDisplayNames === 'function') {
+            const profiles = await window.supaDB.getPublicDisplayNames();
+            if (Array.isArray(profiles)) {
               profiles.forEach(p => { profileMap[p.id] = p.full_name; });
             }
           }

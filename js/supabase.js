@@ -103,13 +103,16 @@ async function signOut() {
   if (!supabaseClient) return;
   await supabaseClient.auth.signOut();
   localStorage.removeItem('preptrack_is_admin');
-  localStorage.removeItem('ntc_is_admin'); localStorage.removeItem('preptrack_is_admin');
+  localStorage.removeItem('ntc_is_admin');
+  localStorage.removeItem('preptrack_is_lecturer');
+  localStorage.removeItem('preptrack_user_role');
+  localStorage.removeItem('preptrack_lecturer_courses');
   localStorage.removeItem('preptrack_admin_email');
-  localStorage.removeItem('ntc_admin_email'); localStorage.removeItem('preptrack_admin_email');
+  localStorage.removeItem('ntc_admin_email');
   localStorage.removeItem('preptrack_admin_permissions');
-  localStorage.removeItem('ntc_admin_permissions'); localStorage.removeItem('preptrack_admin_permissions');
+  localStorage.removeItem('ntc_admin_permissions');
   localStorage.removeItem('preptrack_view_mode');
-  localStorage.removeItem('ntc_view_mode'); localStorage.removeItem('preptrack_view_mode');
+  localStorage.removeItem('ntc_view_mode');
   window.location.href = getAppPageUrl('login.html');
 }
 
@@ -149,76 +152,182 @@ async function signInWithGoogle() {
  * NOTE: Server-side Row Level Security (RLS) is the actual security boundary.
  * Setting localStorage keys here is strictly for frontend UI routing and display performance.
  */
+async function getUserAccessContext() {
+  const SUPER_ADMIN_EMAIL = 'atoopase@gmail.com';
+  const empty = {
+    user: null,
+    profile: null,
+    role: 'student',
+    isSuperAdmin: false,
+    isAdmin: false,
+    isLecturer: false,
+    isBlocked: false,
+    isSuspended: false,
+    permissions: [],
+    lecturerProfile: null,
+    assignedCourses: [],
+    assignedSubjectIds: [],
+    assignedSubjectNames: []
+  };
+
+  if (!supabaseClient) return empty;
+  try {
+    const { data: { user }, error: userErr } = await supabaseClient.auth.getUser();
+    if (userErr || !user) return empty;
+
+    const { data: profile } = await supabaseClient
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    const isBlocked = !!(profile && profile.blocked_until && new Date(profile.blocked_until) > new Date());
+    if (user.email === SUPER_ADMIN_EMAIL) {
+      return {
+        ...empty,
+        user,
+        profile,
+        role: 'super_admin',
+        isSuperAdmin: true,
+        isAdmin: true,
+        permissions: ['manage_students', 'manage_courses', 'manage_lessons', 'manage_past_questions', 'manage_exams', 'manage_attendance', 'view_results', 'manage_admins', 'manage_lecturers']
+      };
+    }
+
+    if (profile && profile.role === 'admin' && !isBlocked) {
+      return {
+        ...empty,
+        user,
+        profile,
+        role: 'admin',
+        isAdmin: true,
+        permissions: Array.isArray(profile.admin_permissions) ? profile.admin_permissions : []
+      };
+    }
+
+    if (profile && profile.role === 'lecturer') {
+      let lecturerProfile = null;
+      let assignedCourses = [];
+      try {
+        const { data: lp } = await supabaseClient
+          .from('lecturer_profiles')
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        lecturerProfile = lp || null;
+      } catch (e) {}
+
+      const isSuspended = isBlocked || (lecturerProfile ? lecturerProfile.is_active === false : false);
+      if (!isSuspended) {
+        try {
+          const { data: assignments } = await supabaseClient
+            .from('lecturer_course_assignments')
+            .select('*, subjects(id, name, course_code, programme, academic_level)')
+            .eq('lecturer_user_id', user.id)
+            .eq('is_active', true);
+          assignedCourses = assignments || [];
+        } catch (e) {}
+      }
+
+      const assignedSubjectIds = Array.from(new Set(assignedCourses.map(a => a.subject_id).filter(Boolean)));
+      const assignedSubjectNames = Array.from(new Set(assignedCourses.map(a => a.subjects && a.subjects.name).filter(Boolean)));
+
+      return {
+        ...empty,
+        user,
+        profile,
+        role: 'lecturer',
+        isLecturer: !isSuspended,
+        isBlocked,
+        isSuspended,
+        lecturerProfile,
+        assignedCourses,
+        assignedSubjectIds,
+        assignedSubjectNames
+      };
+    }
+
+    return {
+      ...empty,
+      user,
+      profile,
+      role: 'student',
+      isBlocked
+    };
+  } catch (e) {
+    console.warn('getUserAccessContext error:', e);
+    return empty;
+  }
+}
+
 async function checkAdminAndRedirect(userEmail) {
   const ADMIN_EMAIL = 'atoopase@gmail.com';
-  let isAdmin = false;
+  let resolvedRole = 'student';
 
   try {
     if (userEmail === ADMIN_EMAIL) {
-      isAdmin = true;
+      resolvedRole = 'super_admin';
     } else if (supabaseClient) {
-      // Wrap in a timeout so a slow/stuck profile query doesn't hang forever
-      const profileCheck = new Promise(async (resolve) => {
-        try {
-          const { data: { user }, error: userError } = await supabaseClient.auth.getUser();
-          if (userError) {
-            console.warn('getUser error:', userError);
-            resolve(false);
-            return;
-          }
-          if (user) {
-            const { data: profile, error: profileError } = await supabaseClient
-              .from('profiles')
-              .select('role, admin_permissions, blocked_until')
-              .eq('id', user.id)
-              .single();
-            if (profileError) console.warn('Profile role fetch error (non-fatal):', profileError.message);
-            // Check not blocked
-            if (profile && profile.blocked_until && new Date(profile.blocked_until) > new Date()) {
-              console.warn('Admin account is blocked');
-              resolve(false);
-              return;
-            }
-            if (profile && profile.role === 'admin') {
-              const permsJson = JSON.stringify(profile.admin_permissions || []);
-              localStorage.setItem('preptrack_admin_permissions', permsJson);
-              localStorage.setItem('ntc_admin_permissions', permsJson); localStorage.setItem('preptrack_admin_permissions', permsJson);
-              resolve(true);
-              return;
-            }
-          }
-          resolve(false);
-        } catch (innerErr) {
-          console.warn('Profile check inner error:', innerErr);
-          resolve(false);
-        }
-      });
+      const ctx = await Promise.race([
+        getUserAccessContext(),
+        new Promise((resolve) => setTimeout(() => resolve({ role: 'student' }), 5000))
+      ]);
 
-      // Race against a 5-second timeout
-      const timeout = new Promise((resolve) => setTimeout(() => resolve(false), 5000));
-      isAdmin = await Promise.race([profileCheck, timeout]);
+      if (ctx.isBlocked || ctx.isSuspended) {
+        if (ctx.isSuspended) {
+          localStorage.setItem('preptrack_lecturer_suspended', 'true');
+        }
+        await supabaseClient.auth.signOut().catch(() => {});
+        resolvedRole = 'student';
+      } else if (ctx.isSuperAdmin) {
+        resolvedRole = 'super_admin';
+      } else if (ctx.isAdmin) {
+        resolvedRole = 'admin';
+        const permsJson = JSON.stringify(ctx.permissions || []);
+        localStorage.setItem('preptrack_admin_permissions', permsJson);
+        localStorage.setItem('ntc_admin_permissions', permsJson);
+      } else if (ctx.isLecturer) {
+        resolvedRole = 'lecturer';
+        localStorage.setItem('preptrack_lecturer_courses', JSON.stringify(ctx.assignedSubjectNames || []));
+      }
     }
   } catch (err) {
     console.warn('Role check failed, defaulting to dashboard', err);
   }
 
-  if (isAdmin) {
+  localStorage.setItem('preptrack_user_role', resolvedRole);
+
+  if (resolvedRole === 'super_admin' || resolvedRole === 'admin') {
     localStorage.setItem('preptrack_is_admin', 'true');
-    localStorage.setItem('ntc_is_admin', 'true'); localStorage.setItem('preptrack_is_admin', 'true');
+    localStorage.setItem('ntc_is_admin', 'true');
+    localStorage.removeItem('preptrack_is_lecturer');
     localStorage.setItem('preptrack_admin_email', userEmail);
-    localStorage.setItem('ntc_admin_email', userEmail); localStorage.setItem('preptrack_admin_email', userEmail);
+    localStorage.setItem('ntc_admin_email', userEmail);
     const viewMode = localStorage.getItem('preptrack_view_mode') || localStorage.getItem('ntc_view_mode') || 'admin';
     if (viewMode === 'admin') {
-      window.location.href = getAppPageUrl('admin-lessons.html');
+      window.location.href = getAppPageUrl(resolvedRole === 'super_admin' ? 'admin-users.html' : 'admin-lessons.html');
       return;
     }
+  } else if (resolvedRole === 'lecturer') {
+    localStorage.removeItem('preptrack_is_admin');
+    localStorage.removeItem('ntc_is_admin');
+    localStorage.removeItem('preptrack_admin_email');
+    localStorage.removeItem('ntc_admin_email');
+    localStorage.removeItem('preptrack_admin_permissions');
+    localStorage.removeItem('ntc_admin_permissions');
+    localStorage.setItem('preptrack_is_lecturer', 'true');
+    localStorage.setItem('preptrack_view_mode', 'lecturer');
+    window.location.href = getAppPageUrl('dashboard.html');
+    return;
   } else {
     localStorage.removeItem('preptrack_is_admin');
-    localStorage.removeItem('ntc_is_admin'); localStorage.removeItem('preptrack_is_admin');
+    localStorage.removeItem('ntc_is_admin');
+    localStorage.removeItem('preptrack_is_lecturer');
+    localStorage.removeItem('preptrack_lecturer_courses');
     localStorage.removeItem('preptrack_admin_email');
-    localStorage.removeItem('ntc_admin_email'); localStorage.removeItem('preptrack_admin_email');
+    localStorage.removeItem('ntc_admin_email');
     localStorage.removeItem('preptrack_admin_permissions');
-    localStorage.removeItem('ntc_admin_permissions'); localStorage.removeItem('preptrack_admin_permissions');
+    localStorage.removeItem('ntc_admin_permissions');
   }
 
   window.location.href = getAppPageUrl('dashboard.html');
@@ -734,7 +843,7 @@ async function deleteSubject(id, name) {
 // --- Admin Functions --- //
 
 /**
- * Get all student profiles (admin only)
+ * Get all student profiles (scoped by RLS: super admin sees all, lecturer sees assigned courses)
  */
 async function getAllStudents() {
   try {
@@ -743,7 +852,7 @@ async function getAllStudents() {
       .from('profiles')
       .select('*')
       .neq('email', 'atoopase@gmail.com')
-      .neq('role', 'admin')
+      .or('role.is.null,role.eq.student')
       .order('updated_at', { ascending: false });
     if (error) throw error;
     return { data, error: null };
@@ -908,11 +1017,25 @@ async function deleteScheduledExam(id) {
 }
 
 /**
- * Get rankings for a specific scheduled exam
+ * Get rankings for a specific scheduled exam (uses safe RPC if available, else direct join)
  */
 async function getExamRankings(scheduled_exam_id) {
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
+    try {
+      const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('get_exam_rankings_safe', {
+        p_scheduled_exam_id: scheduled_exam_id
+      });
+      if (!rpcErr && Array.isArray(rpcData)) {
+        return rpcData.map(r => ({
+          id: r.id,
+          user_id: r.user_id,
+          percentage: r.percentage,
+          profiles: { full_name: r.full_name }
+        }));
+      }
+    } catch (rpcCatch) {}
+
     const { data, error } = await supabaseClient
       .from('exam_results')
       .select('id, user_id, percentage, profiles(full_name)')
@@ -927,12 +1050,33 @@ async function getExamRankings(scheduled_exam_id) {
   }
 }
 
+/**
+ * Get public display names safely (for lesson comments) without exposing emails/profiles
+ */
+async function getPublicDisplayNames(userIds = null) {
+  try {
+    if (!supabaseClient) return [];
+    try {
+      const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('get_display_names_for_ids', {
+        p_user_ids: Array.isArray(userIds) && userIds.length ? userIds : null
+      });
+      if (!rpcErr && Array.isArray(rpcData)) return rpcData;
+    } catch (rpcCatch) {}
+
+    const { data } = await supabaseClient.from('profiles').select('id, full_name');
+    return data || [];
+  } catch (e) {
+    return [];
+  }
+}
+
 // Export functions for global use
 window.supaAuth = {
   signUp,
   signIn,
   signOut,
   getCurrentUser,
+  getUserAccessContext,
   signInWithGoogle,
   checkAdminAndRedirect,
   getAppPageUrl
@@ -2072,6 +2216,564 @@ async function deletePastQuestionComment(commentId, storageHint) {
   return res;
 }
 
+// --- Multi-Lecturer, Enrollments, Assessments & Audit Helpers --- //
+
+/**
+ * Create a new lecturer account via ephemeral Supabase client (preserves Super Admin session)
+ * and register their lecturer_profiles row.
+ */
+async function createLecturerAccount({ email, password, fullName, staffId, phone, department, title }) {
+  try {
+    if (!supabaseClient || typeof supabase === 'undefined') throw new Error('Supabase not initialized');
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanName = String(fullName || '').trim();
+    const cleanStaffId = String(staffId || '').trim();
+    if (!cleanEmail || !password || !cleanName || !cleanStaffId) {
+      throw new Error('Full Name, Email, Temporary Password, and Staff ID are required.');
+    }
+    if (password.length < 6) {
+      throw new Error('Temporary password must be at least 6 characters.');
+    }
+
+    // Check if profile with email already exists
+    const { data: existingProf } = await supabaseClient
+      .from('profiles')
+      .select('id, email, role')
+      .ilike('email', cleanEmail)
+      .maybeSingle();
+    if (existingProf) {
+      throw new Error('A user with this email already exists. Use "Associate Existing User" instead.');
+    }
+
+    // Ephemeral client with persistSession:false so Super Admin stays signed in
+    const ephemeralClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+
+    const { data: signUpData, error: signUpErr } = await ephemeralClient.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: {
+          full_name: cleanName,
+          phone: phone || null,
+          staff_id: cleanStaffId
+        }
+      }
+    });
+    if (signUpErr) throw signUpErr;
+    const newUser = signUpData && signUpData.user;
+    if (!newUser || !newUser.id) {
+      throw new Error('Account created, but no user ID returned from Supabase Auth.');
+    }
+
+    const { data: { user: currentAdmin } } = await supabaseClient.auth.getUser();
+
+    // Ensure profiles row exists with role='lecturer'
+    const { error: profErr } = await supabaseClient
+      .from('profiles')
+      .upsert({
+        id: newUser.id,
+        full_name: cleanName,
+        email: cleanEmail,
+        phone: phone || null,
+        staff_id: cleanStaffId,
+        department: department || null,
+        role: 'lecturer',
+        admin_permissions: [],
+        updated_at: new Date().toISOString()
+      });
+    if (profErr) throw profErr;
+
+    const { data: lpData, error: lpErr } = await supabaseClient
+      .from('lecturer_profiles')
+      .upsert({
+        user_id: newUser.id,
+        staff_id: cleanStaffId,
+        full_name: cleanName,
+        email: cleanEmail,
+        phone: phone || null,
+        department: department || null,
+        title: title || 'Lecturer',
+        is_active: true,
+        created_by: currentAdmin ? currentAdmin.id : null,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' })
+      .select()
+      .single();
+    if (lpErr) throw lpErr;
+
+    return { data: lpData, error: null };
+  } catch (error) {
+    console.error('Failed to create lecturer account:', error);
+    return { data: null, error };
+  }
+}
+
+async function associateLecturerProfile({ userId, staffId, fullName, email, phone, department, title }) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data: { user: currentAdmin } } = await supabaseClient.auth.getUser();
+
+    const { error: profErr } = await supabaseClient
+      .from('profiles')
+      .update({
+        role: 'lecturer',
+        staff_id: staffId,
+        full_name: fullName,
+        department: department || null,
+        admin_permissions: [],
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', userId);
+    if (profErr) throw profErr;
+
+    const { data, error } = await supabaseClient
+      .from('lecturer_profiles')
+      .upsert({
+        user_id: userId,
+        staff_id: staffId,
+        full_name: fullName,
+        email,
+        phone: phone || null,
+        department: department || null,
+        title: title || 'Lecturer',
+        is_active: true,
+        created_by: currentAdmin ? currentAdmin.id : null,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' })
+      .select()
+      .single();
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    console.error('Failed to associate lecturer profile:', error);
+    return { data: null, error };
+  }
+}
+
+async function getLecturersWithAssignments() {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const [{ data: lecturers, error: lErr }, { data: assignments, error: aErr }] = await Promise.all([
+      supabaseClient.from('lecturer_profiles').select('*').order('full_name'),
+      supabaseClient
+        .from('lecturer_course_assignments')
+        .select('*, subjects(id, name, course_code, programme, academic_level)')
+        .order('academic_year', { ascending: false })
+    ]);
+    if (lErr) throw lErr;
+    if (aErr) throw aErr;
+
+    const byLecturer = new Map();
+    (assignments || []).forEach(a => {
+      if (!byLecturer.has(a.lecturer_user_id)) byLecturer.set(a.lecturer_user_id, []);
+      byLecturer.get(a.lecturer_user_id).push(a);
+    });
+
+    const enriched = (lecturers || []).map(l => ({
+      ...l,
+      assignments: byLecturer.get(l.user_id) || []
+    }));
+    return { data: enriched, error: null };
+  } catch (error) {
+    console.error('Failed to load lecturers:', error);
+    return { data: null, error };
+  }
+}
+
+async function updateLecturerProfile(userId, fields) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data, error } = await supabaseClient
+      .from('lecturer_profiles')
+      .update({ ...fields, updated_at: new Date().toISOString() })
+      .eq('user_id', userId)
+      .select()
+      .single();
+    if (error) throw error;
+
+    const profSync = {};
+    if (fields.full_name !== undefined) profSync.full_name = fields.full_name;
+    if (fields.staff_id !== undefined) profSync.staff_id = fields.staff_id;
+    if (fields.department !== undefined) profSync.department = fields.department;
+    if (fields.phone !== undefined) profSync.phone = fields.phone;
+    if (Object.keys(profSync).length > 0) {
+      await supabaseClient.from('profiles').update(profSync).eq('id', userId);
+    }
+    return { data, error: null };
+  } catch (error) {
+    console.error('Failed to update lecturer:', error);
+    return { data: null, error };
+  }
+}
+
+async function toggleLecturerActive(userId, isActive) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data, error } = await supabaseClient
+      .from('lecturer_profiles')
+      .update({ is_active: !!isActive, updated_at: new Date().toISOString() })
+      .eq('user_id', userId)
+      .select()
+      .single();
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    console.error('Failed to toggle lecturer status:', error);
+    return { data: null, error };
+  }
+}
+
+async function assignLecturerCourse({ lecturerUserId, subjectId, programme, academicLevel, semester, academicYear }) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data: { user: currentAdmin } } = await supabaseClient.auth.getUser();
+    const { data, error } = await supabaseClient
+      .from('lecturer_course_assignments')
+      .upsert({
+        lecturer_user_id: lecturerUserId,
+        subject_id: subjectId,
+        programme: (programme || 'General').trim(),
+        academic_level: (academicLevel || 'All Levels').trim(),
+        semester: (semester || 'Semester 1').trim(),
+        academic_year: (academicYear || '2025/2026').trim(),
+        is_active: true,
+        assigned_by: currentAdmin ? currentAdmin.id : null,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'lecturer_user_id,subject_id,academic_year,semester,programme,academic_level' })
+      .select('*, subjects(id, name, course_code)')
+      .single();
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    console.error('Failed to assign course to lecturer:', error);
+    return { data: null, error };
+  }
+}
+
+async function updateLecturerAssignment(assignmentId, fields) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data, error } = await supabaseClient
+      .from('lecturer_course_assignments')
+      .update({ ...fields, updated_at: new Date().toISOString() })
+      .eq('id', assignmentId)
+      .select('*, subjects(id, name, course_code)')
+      .single();
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
+async function removeLecturerAssignment(assignmentId) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { error } = await supabaseClient
+      .from('lecturer_course_assignments')
+      .delete()
+      .eq('id', assignmentId);
+    if (error) throw error;
+    return { error: null };
+  } catch (error) {
+    return { error };
+  }
+}
+
+async function getStudentCourseEnrollments(filters = {}) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    let query = supabaseClient
+      .from('student_course_preferences')
+      .select('*, subjects(id, name, course_code, programme, academic_level)');
+    if (filters.userId) query = query.eq('user_id', filters.userId);
+    if (filters.subjectId) query = query.eq('subject_id', filters.subjectId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return { data: data || [], error: null };
+  } catch (error) {
+    console.error('Failed to fetch student enrollments:', error);
+    return { data: [], error };
+  }
+}
+
+async function enrollStudentInCourse({ userId, subjectId, academicYear, semester, programme, academicLevel }) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data: { user: currentActor } } = await supabaseClient.auth.getUser();
+    const { data, error } = await supabaseClient
+      .from('student_course_preferences')
+      .upsert({
+        user_id: userId,
+        subject_id: subjectId,
+        academic_year: academicYear || '2025/2026',
+        semester: semester || 'Semester 1',
+        programme: programme || null,
+        academic_level: academicLevel || null,
+        enrollment_status: 'active',
+        enrolled_by: currentActor ? currentActor.id : null
+      }, { onConflict: 'user_id,subject_id' })
+      .select('*, subjects(id, name)')
+      .single();
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    console.error('Failed to enroll student:', error);
+    return { data: null, error };
+  }
+}
+
+async function removeStudentEnrollment(enrollmentId) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { error } = await supabaseClient
+      .from('student_course_preferences')
+      .delete()
+      .eq('id', enrollmentId);
+    if (error) throw error;
+    return { error: null };
+  } catch (error) {
+    return { error };
+  }
+}
+
+async function updateStudentAcademicMeta(userId, fields) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data, error } = await supabaseClient
+      .from('profiles')
+      .update({ ...fields, updated_at: new Date().toISOString() })
+      .eq('id', userId)
+      .select()
+      .single();
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
+async function getCourseAssessments(filters = {}) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    let query = supabaseClient
+      .from('course_assessments')
+      .select('*')
+      .order('assessment_date', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (filters.subjectId) query = query.eq('subject_id', filters.subjectId);
+    if (filters.academicYear) query = query.eq('academic_year', filters.academicYear);
+    if (filters.semester) query = query.eq('semester', filters.semester);
+    const { data, error } = await query;
+    if (error) throw error;
+    return { data: data || [], error: null };
+  } catch (error) {
+    console.warn('getCourseAssessments:', error.message || error);
+    return { data: [], error };
+  }
+}
+
+async function createCourseAssessment(payload) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    const { data, error } = await supabaseClient
+      .from('course_assessments')
+      .insert([{ ...payload, lecturer_id: payload.lecturer_id || (user ? user.id : null) }])
+      .select()
+      .single();
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    console.error('Failed to create assessment:', error);
+    return { data: null, error };
+  }
+}
+
+async function updateCourseAssessment(id, updates) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data, error } = await supabaseClient
+      .from('course_assessments')
+      .update({ ...updates, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
+async function finalizeCourseAssessment(id) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    const { data, error } = await supabaseClient
+      .from('course_assessments')
+      .update({
+        is_finalized: true,
+        is_published: true,
+        finalized_at: new Date().toISOString(),
+        finalized_by: user ? user.id : null,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw error;
+    // Also lock individual score rows
+    await supabaseClient
+      .from('student_assessment_scores')
+      .update({ is_finalized: true })
+      .eq('assessment_id', id);
+    return { data, error: null };
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
+async function deleteCourseAssessment(id) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { error } = await supabaseClient.from('course_assessments').delete().eq('id', id);
+    if (error) throw error;
+    return { error: null };
+  } catch (error) {
+    return { error };
+  }
+}
+
+async function getAssessmentScores(assessmentId) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data, error } = await supabaseClient
+      .from('student_assessment_scores')
+      .select('*')
+      .eq('assessment_id', assessmentId);
+    if (error) throw error;
+    return { data: data || [], error: null };
+  } catch (error) {
+    return { data: [], error };
+  }
+}
+
+async function getStudentAssessmentScores(studentId) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data, error } = await supabaseClient
+      .from('student_assessment_scores')
+      .select('*, course_assessments(*)')
+      .eq('student_id', studentId)
+      .order('updated_at', { ascending: false });
+    if (error) throw error;
+    return { data: data || [], error: null };
+  } catch (error) {
+    console.warn('getStudentAssessmentScores:', error.message || error);
+    return { data: [], error };
+  }
+}
+
+async function upsertAssessmentScores(rows) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    const payload = (rows || []).map(r => ({
+      assessment_id: r.assessment_id,
+      student_id: r.student_id,
+      marks_obtained: Number(r.marks_obtained),
+      lecturer_comment: r.lecturer_comment || null,
+      recorded_by: user ? user.id : null
+    }));
+    const { data, error } = await supabaseClient
+      .from('student_assessment_scores')
+      .upsert(payload, { onConflict: 'assessment_id,student_id' })
+      .select();
+    if (error) throw error;
+    return { data: data || [], error: null };
+  } catch (error) {
+    console.error('Failed to save assessment scores:', error);
+    return { data: null, error };
+  }
+}
+
+async function markManualAttendance({ sessionId, courseId, studentId, fullName, indexNumber, attendanceStatus, notes }) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    const status = ['present', 'absent', 'late'].includes(attendanceStatus) ? attendanceStatus : 'present';
+    const verificationStatus = status === 'absent' ? 'rejected' : 'verified';
+    const { data, error } = await supabaseClient
+      .from('attendance_submissions')
+      .upsert({
+        session_id: sessionId,
+        course_id: courseId || null,
+        user_id: studentId,
+        full_name: fullName || 'Student',
+        index_number: indexNumber || 'N/A',
+        attendance_status: status,
+        verification_status: verificationStatus,
+        is_within_radius: status !== 'absent',
+        marked_by: user ? user.id : null,
+        notes: notes || null,
+        submitted_at: new Date().toISOString()
+      }, { onConflict: 'session_id,user_id' })
+      .select()
+      .single();
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    console.error('Failed to mark attendance:', error);
+    return { data: null, error };
+  }
+}
+
+async function getAcademicAuditLogs(options = {}) {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    let query = supabaseClient
+      .from('academic_audit_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(options.limit || 100);
+    if (options.actorId) query = query.eq('actor_id', options.actorId);
+    if (options.courseId) query = query.eq('course_id', options.courseId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return { data: data || [], error: null };
+  } catch (error) {
+    console.warn('getAcademicAuditLogs:', error.message || error);
+    return { data: [], error };
+  }
+}
+
+window.PrepTrackGrade = {
+  getGrade(percentage) {
+    const pct = Number(percentage);
+    if (!Number.isFinite(pct)) return '—';
+    if (pct >= 80) return 'A1';
+    if (pct >= 70) return 'B2';
+    if (pct >= 65) return 'B3';
+    if (pct >= 60) return 'C4';
+    if (pct >= 55) return 'C5';
+    if (pct >= 50) return 'C6';
+    if (pct >= 45) return 'D7';
+    if (pct >= 40) return 'E8';
+    return 'F9';
+  },
+  getGradeBadgeClass(percentage) {
+    const pct = Number(percentage);
+    if (!Number.isFinite(pct)) return 'grade-c';
+    if (pct >= 75) return 'grade-a';
+    if (pct >= 60) return 'grade-b';
+    if (pct >= 50) return 'grade-c';
+    return 'grade-d';
+  }
+};
+
 window.supaDB = {
   createProfile,
   getProfile,
@@ -2094,6 +2796,29 @@ window.supaDB = {
   updateScheduledExam,
   deleteScheduledExam,
   getExamRankings,
+  getPublicDisplayNames,
+  createLecturerAccount,
+  associateLecturerProfile,
+  getLecturersWithAssignments,
+  updateLecturerProfile,
+  toggleLecturerActive,
+  assignLecturerCourse,
+  updateLecturerAssignment,
+  removeLecturerAssignment,
+  getStudentCourseEnrollments,
+  enrollStudentInCourse,
+  removeStudentEnrollment,
+  updateStudentAcademicMeta,
+  getCourseAssessments,
+  createCourseAssessment,
+  updateCourseAssessment,
+  finalizeCourseAssessment,
+  deleteCourseAssessment,
+  getAssessmentScores,
+  getStudentAssessmentScores,
+  upsertAssessmentScores,
+  markManualAttendance,
+  getAcademicAuditLogs,
   uploadLessonFile,
   deleteStorageFile,
   uploadAvatar,
@@ -2132,6 +2857,12 @@ window.supaDB = {
 window.hasAdminPermission = function(feature) {
   const adminEmail = localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email');
   if (adminEmail === 'atoopase@gmail.com') return true;
+
+  const userRole = localStorage.getItem('preptrack_user_role');
+  const isLecturer = userRole === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
+  if (isLecturer) {
+    return ['manage_students', 'manage_users', 'manage_attendance', 'manage_exams', 'view_results'].includes(feature);
+  }
   
   try {
     const rawPerms = localStorage.getItem('preptrack_admin_permissions') || localStorage.getItem('ntc_admin_permissions');

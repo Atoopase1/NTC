@@ -910,6 +910,9 @@
         </div>
         <!-- /profile-grid -->
 
+        <!-- Centralized Student Academic Record (Attendance, Assessments, Grades, Lecturer Feedback) -->
+        <div id="studentAcademicRecordSection" class="profile-panel" style="margin-top: 20px;"></div>
+
         <!-- Exam History (populated by profile.js) -->
         <div id="profileExamHistory" style="margin-top: 20px;"></div>
 
@@ -936,10 +939,12 @@
     </div>
   </div>
 
-  <script src="../js/supabase.js?v=4"></script>
-  <script src="../js/app.js?v=6"></script>
+  <script src="../js/supabase.js?v=5"></script>
+  <script src="../js/supabase-attendance.js"></script>
+  <script src="../js/app.js?v=7"></script>
   <script src="../js/auth.js?v=12"></script>
-  <script src="../js/profile.js?v=6"></script>
+  <script src="../js/academic-profile.js?v=1"></script>
+  <script src="../js/profile.js?v=7"></script>
 
   <!-- Profile page UI glue: slide-in forms + info panel sync -->
   <script>

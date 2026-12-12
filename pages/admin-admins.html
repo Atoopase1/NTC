@@ -199,11 +199,125 @@
     <main class="dashboard-main">
       <div class="admin-header">
         <div class="admin-header-title">
-          <h1>Admin Management</h1>
-          <p>Super Administrator control panel. Search, promote students to admins, and set granular access permissions.</p>
+          <h1>Super Admin Control Center</h1>
+          <p>Manage lecturers, course assignments, administrators, and institution-wide academic audit logs.</p>
         </div>
       </div>
 
+      <!-- Super Admin Section Tabs -->
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:var(--space-lg); border-bottom:1px solid var(--border); padding-bottom:10px;">
+        <button type="button" class="btn btn-primary super-tab-btn" data-tab="lecturers" id="tabBtnLecturers">Lecturers &amp; Course Assignments</button>
+        <button type="button" class="btn btn-outline super-tab-btn" data-tab="admins" id="tabBtnAdmins">Manage Administrators</button>
+        <button type="button" class="btn btn-outline super-tab-btn" data-tab="reports" id="tabBtnReports">Institution Reports &amp; Audit Logs</button>
+      </div>
+
+      <!-- TAB 1: LECTURERS & COURSE ASSIGNMENTS -->
+      <section id="tabPanelLecturers">
+        <!-- Create / Associate Lecturer Card -->
+        <div class="admin-card reveal delay-1" style="margin-bottom:var(--space-lg); padding:var(--space-lg);">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:var(--space-md);">
+            <div>
+              <h2 style="font-size:var(--text-lg); font-weight:700; margin-bottom:4px;">Create Lecturer Account or Associate Existing User</h2>
+              <p style="color:var(--text-light); font-size:var(--text-sm);">Lecturers sign in via existing PrepTrack authentication and only access their assigned courses and enrolled students.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-sm btn-primary" id="modeCreateLecturerBtn">New Lecturer Account</button>
+              <button type="button" class="btn btn-sm btn-outline" id="modeLinkLecturerBtn">Link Existing Profile</button>
+            </div>
+          </div>
+
+          <form id="createLecturerForm" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
+            <div>
+              <label class="admin-label">Staff ID *</label>
+              <input type="text" id="lecStaffId" class="admin-input" placeholder="e.g. LEC-104" required>
+            </div>
+            <div>
+              <label class="admin-label">Full Name *</label>
+              <input type="text" id="lecFullName" class="admin-input" placeholder="e.g. Dr. Kwame Mensah" required>
+            </div>
+            <div>
+              <label class="admin-label">Email Address *</label>
+              <input type="email" id="lecEmail" class="admin-input" placeholder="lecturer@university.edu" required>
+            </div>
+            <div>
+              <label class="admin-label">Initial Password *</label>
+              <input type="password" id="lecPassword" class="admin-input" placeholder="Min 6 characters" minlength="6" required>
+            </div>
+            <div>
+              <label class="admin-label">Phone / Contact</label>
+              <input type="text" id="lecPhone" class="admin-input" placeholder="+233 24 000 0000">
+            </div>
+            <div>
+              <label class="admin-label">Department</label>
+              <input type="text" id="lecDepartment" class="admin-input" placeholder="e.g. Electrical &amp; Computer Eng.">
+            </div>
+            <div>
+              <label class="admin-label">Academic Title</label>
+              <input type="text" id="lecTitle" class="admin-input" value="Lecturer" placeholder="Senior Lecturer / Dr.">
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+              <button type="submit" class="btn btn-primary" id="createLecturerSubmitBtn" style="width:100%; height:42px;">Create Lecturer Account</button>
+            </div>
+          </form>
+
+          <div id="linkLecturerPanel" style="display:none; margin-top:8px;">
+            <div style="display:flex; gap:10px; max-width:540px; margin-bottom:12px;">
+              <input type="text" id="linkProfileSearchInput" class="admin-input" placeholder="Search existing user by email or name..." style="flex:1;">
+              <button type="button" class="btn btn-primary" id="linkProfileSearchBtn">Search</button>
+            </div>
+            <div id="linkProfileFoundBox" style="display:none; border:1px solid var(--border); border-radius:var(--radius-md); padding:14px; background:var(--bg);">
+              <div style="font-weight:700;" id="linkFoundName"></div>
+              <div style="font-size:12px; color:var(--text-light); margin-bottom:10px;" id="linkFoundEmail"></div>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
+                <input type="text" id="linkStaffId" class="admin-input" placeholder="Staff ID * (e.g. LEC-108)">
+                <input type="text" id="linkPhone" class="admin-input" placeholder="Phone">
+                <input type="text" id="linkDept" class="admin-input" placeholder="Department">
+                <input type="text" id="linkTitle" class="admin-input" value="Lecturer" placeholder="Title">
+              </div>
+              <div style="margin-top:10px; display:flex; justify-content:flex-end;">
+                <button type="button" class="btn btn-primary" id="confirmLinkLecturerBtn">Associate &amp; Set Role to Lecturer</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lecturer Directory -->
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:var(--space-md);">
+          <input type="text" id="lecturerSearchInput" class="admin-input" placeholder="Search lecturers by name, staff ID, email, or course..." style="max-width:400px;">
+          <div style="display:flex; gap:10px; align-items:center;">
+            <div class="admin-card" style="padding:8px 16px; display:flex; align-items:center; gap:8px;">
+              <span style="font-size:13px; color:var(--text-light); font-weight:600;">Lecturers:</span>
+              <strong style="font-size:18px; color:var(--primary);" id="statTotalLecturers">-</strong>
+            </div>
+            <button type="button" class="btn btn-primary" id="openAssignCourseGlobalBtn">+ Assign Course</button>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-table-container">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Staff ID</th>
+                  <th>Lecturer</th>
+                  <th>Assigned Courses</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="lecturersTableBody"></tbody>
+            </table>
+            <div class="loading-spinner" id="lecturersLoading"></div>
+            <div class="empty-state" id="lecturersEmpty" style="display:none; padding:var(--space-xl) 0;">
+              <h3>No lecturers registered yet</h3>
+              <p style="color:var(--text-light); font-size:var(--text-sm);">Use the form above to create or link a lecturer account.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: MANAGE ADMINISTRATORS -->
+      <section id="tabPanelAdmins" style="display:none;">
       <!-- Promote User to Admin Section -->
       <div class="admin-card reveal delay-1" style="margin-top:var(--space-md); margin-bottom:var(--space-lg); padding:var(--space-lg);">
         <div style="margin-bottom:var(--space-md);">
@@ -314,7 +428,126 @@
           </div>
         </div>
       </div>
+      </section>
+
+      <!-- TAB 3: INSTITUTION REPORTS & AUDIT LOGS -->
+      <section id="tabPanelReports" style="display:none;">
+        <div class="admin-stats" style="margin-bottom:var(--space-lg); display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:14px;">
+          <div class="stat-card" style="padding:16px;"><div class="stat-label">Active Lecturers</div><div class="stat-value" id="repLecturersCount">-</div></div>
+          <div class="stat-card" style="padding:16px;"><div class="stat-label">Course Assignments</div><div class="stat-value" id="repAssignmentsCount">-</div></div>
+          <div class="stat-card" style="padding:16px;"><div class="stat-label">Enrolled Students</div><div class="stat-value" id="repStudentsCount">-</div></div>
+          <div class="stat-card" style="padding:16px;"><div class="stat-label">Course Assessments</div><div class="stat-value" id="repAssessmentsCount">-</div></div>
+          <div class="stat-card" style="padding:16px;"><div class="stat-label">Attendance Sessions</div><div class="stat-value" id="repSessionsCount">-</div></div>
+        </div>
+
+        <div class="admin-card" style="padding:var(--space-lg); margin-bottom:var(--space-lg);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:var(--space-md);">
+            <div>
+              <h2 style="font-size:var(--text-lg); font-weight:700; margin-bottom:4px;">Academic Activity &amp; Audit Trail</h2>
+              <p style="font-size:var(--text-sm); color:var(--text-light);">PostgreSQL-logged changes across lecturer assignments, enrollments, assessments, marks, and attendance.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <select id="auditCourseFilter" class="admin-input" style="min-width:190px;"><option value="">All Courses</option></select>
+              <button type="button" class="btn btn-outline" id="refreshAuditLogsBtn">Refresh Logs</button>
+            </div>
+          </div>
+          <div class="admin-table-container">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Actor</th>
+                  <th>Action</th>
+                  <th>Entity</th>
+                  <th>Summary</th>
+                </tr>
+              </thead>
+              <tbody id="auditLogsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </main>
+
+    <!-- Assign / Edit Lecturer Course Modal -->
+    <div class="modal-overlay" id="assignCourseModal">
+      <div class="modal-content" style="max-width:520px;">
+        <div class="modal-header">
+          <h2 class="modal-title" id="assignCourseModalTitle">Assign Course to Lecturer</h2>
+          <button class="modal-close" id="closeAssignCourseModal">&times;</button>
+        </div>
+        <form id="assignCourseForm">
+          <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+            <input type="hidden" id="assignEditId" value="">
+            <div>
+              <label class="admin-label">Lecturer *</label>
+              <select id="assignLecturerSelect" class="admin-input" required></select>
+            </div>
+            <div>
+              <label class="admin-label">Course / Subject *</label>
+              <select id="assignCourseSelect" class="admin-input" required></select>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div>
+                <label class="admin-label">Programme</label>
+                <input type="text" id="assignProgramme" class="admin-input" value="General" placeholder="e.g. BSc Computer Eng.">
+              </div>
+              <div>
+                <label class="admin-label">Academic Level</label>
+                <select id="assignAcademicLevel" class="admin-input">
+                  <option value="All Levels">All Levels</option>
+                  <option value="Level 100">Level 100</option>
+                  <option value="Level 200">Level 200</option>
+                  <option value="Level 300">Level 300</option>
+                  <option value="Level 400">Level 400</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div>
+                <label class="admin-label">Semester</label>
+                <select id="assignSemester" class="admin-input">
+                  <option value="Semester 1">Semester 1</option>
+                  <option value="Semester 2">Semester 2</option>
+                </select>
+              </div>
+              <div>
+                <label class="admin-label">Academic Year</label>
+                <input type="text" id="assignAcademicYear" class="admin-input" value="2025/2026" placeholder="2025/2026">
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer" style="display:flex; gap:10px; justify-content:flex-end;">
+            <button type="button" class="btn btn-outline" id="cancelAssignCourseBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="saveAssignCourseBtn">Save Assignment</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Edit Lecturer Profile Modal -->
+    <div class="modal-overlay" id="editLecturerModal">
+      <div class="modal-content" style="max-width:480px;">
+        <div class="modal-header">
+          <h2 class="modal-title">Edit Lecturer Details</h2>
+          <button class="modal-close" id="closeEditLecturerModal">&times;</button>
+        </div>
+        <form id="editLecturerForm">
+          <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+            <input type="hidden" id="editLecUserId">
+            <div><label class="admin-label">Staff ID *</label><input type="text" id="editLecStaffId" class="admin-input" required></div>
+            <div><label class="admin-label">Full Name *</label><input type="text" id="editLecFullName" class="admin-input" required></div>
+            <div><label class="admin-label">Phone</label><input type="text" id="editLecPhone" class="admin-input"></div>
+            <div><label class="admin-label">Department</label><input type="text" id="editLecDept" class="admin-input"></div>
+            <div><label class="admin-label">Academic Title</label><input type="text" id="editLecTitle" class="admin-input"></div>
+          </div>
+          <div class="modal-footer" style="display:flex; gap:10px; justify-content:flex-end;">
+            <button type="button" class="btn btn-outline" id="cancelEditLecturerBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
 
     <!-- Manage Permissions Modal -->
     <div class="modal-overlay" id="permissionsModal">

@@ -23,15 +23,18 @@
   window.adminAttendance.handleCreateCourse = handleCreateCourse;
   window.adminAttendance.handleUpdateCourse = handleUpdateCourse;
 
-  // Protect admin route (allow local development without forced redirect loop)
+  // Protect admin or lecturer route (allow local development without forced redirect loop)
   const isAdmin = localStorage.getItem('preptrack_is_admin') === 'true' || localStorage.getItem('ntc_is_admin') === 'true';
+  const isLecturerLocal = localStorage.getItem('preptrack_user_role') === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
   const isLocalEnv = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
-  if (!isAdmin && !isLocalEnv) {
+  if (!isAdmin && !isLecturerLocal && !isLocalEnv) {
     window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
     return;
   }
 
   // State
+  let currentAccessContext = null;
+  let isScopedLecturer = false;
   let activeRealtimeChannel = null;
   let masterRealtimeChannel = null;
   let allCourses = [];               // [{ id, name, studentCount, sessionsHeld, classAverage, enrolledStudents: [] }]
@@ -68,6 +71,7 @@
     });
 
     setupTabNavigation();
+    initRollCallUI();
     await loadAllAttendanceData();
     setupMasterRealtimeSubscription();
     setupResilientSync();
@@ -165,6 +169,29 @@
     const client = typeof window.getSupabaseClient === 'function' ? window.getSupabaseClient() : window.supabaseClient;
 
     try {
+      if (window.supaAuth && typeof window.supaAuth.getUserAccessContext === 'function') {
+        currentAccessContext = await window.supaAuth.getUserAccessContext();
+        if (!currentAccessContext.user || currentAccessContext.isBlocked || currentAccessContext.isSuspended) {
+          if (!isLocalEnv) {
+            window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('login.html') : 'login.html');
+            return;
+          }
+        }
+        isScopedLecturer = Boolean(currentAccessContext.isLecturer && !currentAccessContext.isSuperAdmin);
+        const canAccessAttendance = currentAccessContext.isSuperAdmin ||
+          currentAccessContext.isLecturer ||
+          (currentAccessContext.isAdmin && (window.hasAdminPermission ? window.hasAdminPermission('manage_attendance') : true));
+        if (!canAccessAttendance && !isLocalEnv) {
+          window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
+          return;
+        }
+      }
+
+      if (isScopedLecturer) {
+        const addBtnEl = document.getElementById('addCourseBtn');
+        if (addBtnEl) addBtnEl.style.display = 'none';
+      }
+
       // 1. Fetch Subjects / Courses (Permanent Sync with Deletion Tombstone)
       let subjects = [];
       try {
@@ -269,7 +296,7 @@
           allProfiles = [];
         }
 
-        // 5. Fetch Preferences
+      // 5. Fetch Preferences & Apply Lecturer Course Scoping
         try {
           const { data: prefs } = await client
             .from('student_course_preferences')
@@ -281,12 +308,22 @@
         }
       }
 
+      if (isScopedLecturer && currentAccessContext) {
+        const allowedIds = new Set((currentAccessContext.assignedSubjectIds || []).map(String));
+        const allowedNames = new Set((currentAccessContext.assignedSubjectNames || []).map(n => String(n).trim().toLowerCase()));
+        subjects = subjects.filter(s => allowedIds.has(String(s.id)) || allowedNames.has(String(s.name || '').trim().toLowerCase()));
+        allSessions = (allSessions || []).filter(s => (s.subject_id && allowedIds.has(String(s.subject_id))) || (s.subject && allowedNames.has(String(s.subject).trim().toLowerCase())));
+        const allowedSessIds = new Set(allSessions.map(s => String(s.id)));
+        allSubmissions = (allSubmissions || []).filter(sub => (sub.course_id && allowedIds.has(String(sub.course_id))) || allowedSessIds.has(String(sub.session_id)));
+      }
+
       // Calculate Course Metrics & Days Present
       calculateCourseMetrics(subjects);
       recalculateDaysPresent(allSubmissions);
 
       // Render Dashboard & update overview KPI cards at top
       renderCoursesDashboard();
+      populateRollCallControls();
       updateRegisterKpis(allSubmissions);
 
       // Refresh open Course Ranking view in-place so newly submitted index numbers show immediately without refresh
@@ -598,14 +635,14 @@
         <div class="course-card" data-course-id="${escapeHtml(course.id)}" data-course-name="${escapeHtml(course.name)}" onclick="window.adminAttendance.openCourseRanking('${course.id}')" title="Click to open attendance rankings for ${escapeHtml(course.name)}">
           <div class="course-card-header">
             <h3 class="course-card-title">${escapeHtml(course.name)}</h3>
-            <div class="course-card-actions" onclick="event.stopPropagation()">
+            ${!isScopedLecturer ? `<div class="course-card-actions" onclick="event.stopPropagation()">
               <button type="button" class="course-card-btn" title="Edit Course Name" onclick="window.adminAttendance.openEditCourseModal('${course.id}', '${escapeJs(course.name)}')">
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
               </button>
               <button type="button" class="course-card-btn delete" title="Delete Course" onclick="window.adminAttendance.handleDeleteCourse('${course.id}', '${escapeJs(course.name)}', this)">
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
               </button>
-            </div>
+            </div>` : '<span class="badge badge-primary" style="font-size:11px;">Assigned</span>'}
           </div>
 
           <div class="course-card-metrics">
@@ -1941,9 +1978,12 @@
     // Automatically derive date from starting datetime
     const sessionDate = startTimeVal.split('T')[0];
 
+    const matchedCourse = allCourses.find(c => String(c.name).trim().toLowerCase() === String(subject).trim().toLowerCase());
     const payload = {
       title,
       subject,
+      subject_id: matchedCourse ? matchedCourse.id : null,
+      lecturer_id: (currentAccessContext && currentAccessContext.user) ? currentAccessContext.user.id : null,
       session_date: sessionDate,
       start_time: new Date(startTimeVal).toISOString(),
       end_time: new Date(endTimeVal).toISOString(),
@@ -2725,6 +2765,200 @@
         loadAllAttendanceData();
       }
     }, 15000);
+  }
+
+  // --------------------------------------------
+  // Roll-Call Manual Attendance (Tab: Mark Class Attendance)
+  // --------------------------------------------
+
+  function initRollCallUI() {
+    const quickDate = document.getElementById('rcQuickDate');
+    if (quickDate && !quickDate.value) {
+      quickDate.value = new Date().toISOString().split('T')[0];
+    }
+    const courseSel = document.getElementById('rcCourseSelect');
+    const sessionSel = document.getElementById('rcSessionSelect');
+    if (courseSel) courseSel.addEventListener('change', () => { populateRollCallSessions(); loadRollCallStudents(); });
+    if (sessionSel) sessionSel.addEventListener('change', () => loadRollCallStudents());
+
+    document.getElementById('rcQuickCreateBtn')?.addEventListener('click', createQuickRollCallSession);
+    document.getElementById('rcMarkAllPresentBtn')?.addEventListener('click', () => {
+      document.querySelectorAll('#rcStudentsTableBody select.rc-status-select').forEach(sel => { sel.value = 'present'; });
+    });
+    document.getElementById('rcSaveBtn')?.addEventListener('click', saveRollCallAttendance);
+  }
+
+  function populateRollCallControls() {
+    const courseSel = document.getElementById('rcCourseSelect');
+    if (!courseSel) return;
+    const prev = courseSel.value;
+    courseSel.innerHTML = '<option value="">Select course...</option>' +
+      allCourses.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+    if (prev && allCourses.some(c => String(c.id) === String(prev))) {
+      courseSel.value = prev;
+    } else if (allCourses.length === 1) {
+      courseSel.value = allCourses[0].id;
+    }
+    populateRollCallSessions();
+    loadRollCallStudents();
+  }
+
+  function populateRollCallSessions() {
+    const courseId = document.getElementById('rcCourseSelect')?.value || '';
+    const sessionSel = document.getElementById('rcSessionSelect');
+    if (!sessionSel) return;
+    const course = allCourses.find(c => String(c.id) === String(courseId));
+    if (!course) {
+      sessionSel.innerHTML = '<option value="">Select a course first...</option>';
+      return;
+    }
+    const matchingSessions = allSessions
+      .filter(s => (s.subject_id && String(s.subject_id) === String(course.id)) || (s.subject && s.subject.trim().toLowerCase() === course.name.trim().toLowerCase()))
+      .sort((a, b) => new Date(b.session_date || b.created_at || 0) - new Date(a.session_date || a.created_at || 0));
+
+    const prev = sessionSel.value;
+    sessionSel.innerHTML = '<option value="">Select session...</option>' +
+      matchingSessions.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title)} (${escapeHtml(s.session_date || '')})</option>`).join('');
+    if (prev && matchingSessions.some(s => String(s.id) === String(prev))) {
+      sessionSel.value = prev;
+    } else if (matchingSessions.length > 0) {
+      sessionSel.value = matchingSessions[0].id;
+    }
+  }
+
+  function loadRollCallStudents() {
+    const tbody = document.getElementById('rcStudentsTableBody');
+    const courseId = document.getElementById('rcCourseSelect')?.value || '';
+    const sessionId = document.getElementById('rcSessionSelect')?.value || '';
+    if (!tbody) return;
+
+    const course = allCourses.find(c => String(c.id) === String(courseId));
+    if (!course) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-light);">Select an assigned course to load enrolled students.</td></tr>';
+      return;
+    }
+    if (!sessionId) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-light);">Select an existing session or click "+ New Roll-Call Session".</td></tr>';
+      return;
+    }
+
+    const enrolledIds = new Set(
+      allPreferences.filter(p => String(p.subject_id) === String(course.id)).map(p => String(p.user_id))
+    );
+    const enrolledStudents = allProfiles.filter(p =>
+      (!p.role || p.role === 'student') &&
+      (enrolledIds.has(String(p.id)) || (p.course && p.course.trim().toLowerCase() === course.name.trim().toLowerCase()))
+    ).sort((a, b) => (a.full_name || a.email || '').localeCompare(b.full_name || b.email || ''));
+
+    if (!enrolledStudents.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-light);">No students enrolled in this course yet.</td></tr>';
+      return;
+    }
+
+    const existingForSession = allSubmissions.filter(sub => String(sub.session_id) === String(sessionId));
+    const existingByStudent = {};
+    existingForSession.forEach(sub => { if (sub.user_id) existingByStudent[String(sub.user_id)] = sub; });
+
+    tbody.innerHTML = enrolledStudents.map((st, idx) => {
+      const existing = existingByStudent[String(st.id)];
+      const curStatus = existing ? (existing.attendance_status || (existing.verification_status === 'rejected' ? 'absent' : 'present')) : 'present';
+      const curNote = existing && existing.notes ? existing.notes : '';
+      return `
+        <tr data-student-id="${escapeHtml(st.id)}" data-student-name="${escapeHtml(st.full_name || st.email || 'Student')}" data-index-num="${escapeHtml(st.index_number || 'N/A')}">
+          <td>${idx + 1}</td>
+          <td><strong>${escapeHtml(st.full_name || 'Student')}</strong><div style="font-size:11px;color:var(--text-light);">${escapeHtml(st.email || '')}</div></td>
+          <td>${escapeHtml(st.index_number || 'N/A')}</td>
+          <td>
+            <select class="admin-input rc-status-select" style="min-width:120px;">
+              <option value="present" ${curStatus === 'present' ? 'selected' : ''}>Present</option>
+              <option value="late" ${curStatus === 'late' ? 'selected' : ''}>Late</option>
+              <option value="absent" ${curStatus === 'absent' ? 'selected' : ''}>Absent</option>
+            </select>
+          </td>
+          <td><input type="text" class="admin-input rc-note-input" placeholder="Optional remark..." value="${escapeHtml(curNote)}"></td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function createQuickRollCallSession() {
+    const courseId = document.getElementById('rcCourseSelect')?.value || '';
+    const dateVal = document.getElementById('rcQuickDate')?.value || new Date().toISOString().split('T')[0];
+    const course = allCourses.find(c => String(c.id) === String(courseId));
+    if (!course) {
+      alert('Please select a course first.');
+      return;
+    }
+    const start = new Date(`${dateVal}T08:00:00`);
+    const end = new Date(`${dateVal}T23:59:00`);
+    const payload = {
+      title: `${course.name} — Roll Call (${dateVal})`,
+      subject: course.name,
+      subject_id: course.id,
+      lecturer_id: (currentAccessContext && currentAccessContext.user) ? currentAccessContext.user.id : null,
+      session_date: dateVal,
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      duration_minutes: 60,
+      status: 'active',
+      location_name: 'Lecture Hall Roll Call',
+      radius_meters: 50
+    };
+    const { data, error } = await window.supaAttendance.createAttendanceSession(payload);
+    if (error) {
+      alert('Failed to create roll-call session: ' + error.message);
+      return;
+    }
+    if (window.showToast) window.showToast('Roll-call session created!', 'success');
+    await loadAllAttendanceData();
+    if (data && data.id) {
+      const courseSel = document.getElementById('rcCourseSelect');
+      if (courseSel) courseSel.value = course.id;
+      populateRollCallSessions();
+      const sessionSel = document.getElementById('rcSessionSelect');
+      if (sessionSel) sessionSel.value = data.id;
+      loadRollCallStudents();
+    }
+  }
+
+  async function saveRollCallAttendance() {
+    const courseId = document.getElementById('rcCourseSelect')?.value || '';
+    const sessionId = document.getElementById('rcSessionSelect')?.value || '';
+    if (!courseId || !sessionId) {
+      alert('Please select a course and session first.');
+      return;
+    }
+    const rows = Array.from(document.querySelectorAll('#rcStudentsTableBody tr[data-student-id]'));
+    if (!rows.length) return;
+
+    const btn = document.getElementById('rcSaveBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+    try {
+      for (const row of rows) {
+        const studentId = row.dataset.studentId;
+        const fullName = row.dataset.studentName;
+        const indexNumber = row.dataset.indexNum;
+        const attendanceStatus = row.querySelector('.rc-status-select').value;
+        const notes = row.querySelector('.rc-note-input').value.trim();
+        const { error } = await window.supaDB.markManualAttendance({
+          sessionId,
+          courseId,
+          studentId,
+          fullName,
+          indexNumber,
+          attendanceStatus,
+          notes
+        });
+        if (error) throw error;
+      }
+      if (window.showToast) window.showToast(`Saved attendance for ${rows.length} enrolled students.`, 'success');
+      await loadAllAttendanceData();
+    } catch (err) {
+      console.error('Roll call save error:', err);
+      alert('Failed saving attendance: ' + (err.message || err));
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Save Attendance'; }
+    }
   }
 
   function escapeHtml(text) {

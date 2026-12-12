@@ -3,45 +3,46 @@
 // ============================================
 
 document.addEventListener('DOMContentLoaded', async () => {
-  if (!window.supaDB) return;
+  if (!window.supaDB || !window.supaAuth) return;
 
-  // Protect route: Quick local check first (for performance), then verify with server
-  const quickCheck = localStorage.getItem('preptrack_is_admin') || localStorage.getItem('ntc_is_admin');
-  if (quickCheck !== 'true') {
+  // Protect route: Quick local check first, then verify with server access context
+  const quickAdmin = (localStorage.getItem('preptrack_is_admin') || localStorage.getItem('ntc_is_admin')) === 'true';
+  const quickRole = localStorage.getItem('preptrack_user_role');
+  const quickLecturer = quickRole === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
+  if (!quickAdmin && !quickLecturer) {
     window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
     return;
   }
-  // Server-side verification (non-blocking, runs async)
-  (async () => {
-    try {
-      const client = window.getSupabaseClient ? window.getSupabaseClient() : (window.supabaseClient || null);
-      if (!client) return;
-      const { data: { user } } = await client.auth.getUser();
-      if (!user) {
-        localStorage.removeItem('preptrack_is_admin');
-        localStorage.removeItem('ntc_is_admin'); localStorage.removeItem('preptrack_is_admin');
-        window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('login.html') : 'login.html');
-        return;
-      }
-      // Super admin is always OK
-      if (user.email === 'atoopase@gmail.com') return;
-      // Check DB role
-      const { data: profile } = await client.from('profiles').select('role, blocked_until').eq('id', user.id).single();
-      if (!profile || profile.role !== 'admin') {
-        localStorage.removeItem('preptrack_is_admin');
-        localStorage.removeItem('ntc_is_admin'); localStorage.removeItem('preptrack_is_admin');
-        window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
-        return;
-      }
-      // Check not blocked
-      if (profile.blocked_until && new Date(profile.blocked_until) > new Date()) {
-        localStorage.removeItem('preptrack_is_admin');
-        localStorage.removeItem('ntc_is_admin'); localStorage.removeItem('preptrack_is_admin');
-        window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('login.html') : 'login.html');
-        return;
-      }
-    } catch(e) { console.warn('Admin verification error:', e); }
-  })();
+
+  let accessContext = await window.supaAuth.getUserAccessContext();
+  if (!accessContext.user || accessContext.isBlocked || accessContext.isSuspended) {
+    window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('login.html') : 'login.html');
+    return;
+  }
+
+  const canManageExams = accessContext.isSuperAdmin ||
+    accessContext.isLecturer ||
+    (accessContext.isAdmin && (window.hasAdminPermission ? window.hasAdminPermission('manage_exams') : true));
+
+  if (!canManageExams) {
+    alert('You do not have permission to manage assessments or examinations.');
+    window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
+    return;
+  }
+
+  const isScopedLecturer = Boolean(accessContext.isLecturer && !accessContext.isSuperAdmin);
+  const allowedSubjectIds = new Set((accessContext.assignedSubjectIds || []).map(String));
+  const allowedSubjectNames = new Set((accessContext.assignedSubjectNames || []).map(n => String(n).trim().toLowerCase()));
+
+  let allSubjects = [];
+  let allAssessments = [];
+  let activeMarksAssessment = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
 
   const scheduleExamForm = document.getElementById('scheduleExamForm');
   const examSubjectSelect = document.getElementById('examSubject');
@@ -61,15 +62,31 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ─── Load Subjects ───────────────────────────────────────────────────────────
   const loadSubjects = async () => {
     try {
-      const subjects = await window.supaDB.getSubjects();
+      const raw = await window.supaDB.getSubjects();
+      let subjects = Array.isArray(raw) ? raw : (raw?.data || []);
+      if (isScopedLecturer) {
+        subjects = subjects.filter(s => allowedSubjectIds.has(String(s.id)) || allowedSubjectNames.has(String(s.name || '').trim().toLowerCase()));
+      }
+      allSubjects = subjects;
+
+      const caSelect = document.getElementById('caCourseSelect');
+      const caFilter = document.getElementById('caFilterCourse');
+
       if (subjects && subjects.length > 0) {
-        let html = '<option value="" disabled selected>Select a subject</option>';
+        let html = '<option value="" disabled selected>Select a course / subject</option>';
+        let caHtml = '<option value="">Select course...</option>';
+        let filterHtml = '<option value="">All Courses</option>';
         subjects.forEach(sub => {
-          html += `<option value="${sub.name}">${sub.name}</option>`;
+          html += `<option value="${esc(sub.name)}">${esc(sub.name)}</option>`;
+          caHtml += `<option value="${esc(sub.id)}" data-name="${esc(sub.name)}">${esc(sub.name)}${sub.course_code ? ' (' + esc(sub.course_code) + ')' : ''}</option>`;
+          filterHtml += `<option value="${esc(sub.id)}">${esc(sub.name)}</option>`;
         });
         examSubjectSelect.innerHTML = html;
+        if (caSelect) caSelect.innerHTML = caHtml;
+        if (caFilter) caFilter.innerHTML = filterHtml;
       } else {
-        examSubjectSelect.innerHTML = '<option value="" disabled selected>No subjects — add subjects first</option>';
+        examSubjectSelect.innerHTML = '<option value="" disabled selected>No assigned courses found</option>';
+        if (caSelect) caSelect.innerHTML = '<option value="" disabled selected>No assigned courses found</option>';
       }
     } catch (e) {
       console.error(e);
@@ -80,7 +97,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ─── Load Scheduled Exams Table ──────────────────────────────────────────────
   const loadScheduledExams = async () => {
     try {
-      const exams = await window.supaDB.getScheduledExams();
+      let exams = await window.supaDB.getScheduledExams();
+      if (isScopedLecturer && Array.isArray(exams)) {
+        exams = exams.filter(ex =>
+          (ex.subject_id && allowedSubjectIds.has(String(ex.subject_id))) ||
+          (ex.subject && allowedSubjectNames.has(String(ex.subject).trim().toLowerCase()))
+        );
+      }
       window.cachedExams = exams; // Cache for edit
       if (exams && exams.length > 0) {
         const now = new Date();
@@ -242,9 +265,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const originalText = submitBtn.textContent;
       submitBtn.disabled = true;
 
+      const matchedSubj = allSubjects.find(s => String(s.name).trim().toLowerCase() === String(subject).trim().toLowerCase());
       const payload = {
         title,
         subject,
+        subject_id: matchedSubj ? matchedSubj.id : null,
+        created_by: accessContext.user ? accessContext.user.id : null,
         start_time: startIso,
         end_time: endIso,
         duration_minutes: durationMins,
@@ -353,7 +379,329 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // ─── Course Assessments & Marks Entry ────────────────────────────────────────
+  const caDateInput = document.getElementById('caDate');
+  if (caDateInput && !caDateInput.value) caDateInput.value = new Date().toISOString().split('T')[0];
+
+  const caTypeLabels = {
+    class_test: 'Class Test',
+    quiz: 'Quiz',
+    assignment: 'Assignment',
+    practical: 'Practical',
+    mid_semester: 'Mid-Semester',
+    exam: 'Examination'
+  };
+
+  async function loadCourseAssessments() {
+    const tbody = document.getElementById('courseAssessmentsTableBody');
+    if (!tbody) return;
+    try {
+      const { data, error } = await window.supaDB.getCourseAssessments();
+      if (error) throw error;
+      let list = data || [];
+      if (isScopedLecturer) {
+        list = list.filter(a => allowedSubjectIds.has(String(a.subject_id)) || allowedSubjectNames.has(String(a.subject_name || '').trim().toLowerCase()));
+      }
+      allAssessments = list;
+      renderCourseAssessmentsTable();
+    } catch (err) {
+      console.error('loadCourseAssessments error:', err);
+      tbody.innerHTML = `<tr><td colspan="7" style="color:var(--danger);">Failed to load assessments: ${esc(err.message || err)}</td></tr>`;
+    }
+  }
+
+  function renderCourseAssessmentsTable() {
+    const tbody = document.getElementById('courseAssessmentsTableBody');
+    if (!tbody) return;
+    const courseFilter = document.getElementById('caFilterCourse')?.value || '';
+    const typeFilter = document.getElementById('caFilterType')?.value || '';
+
+    const filtered = allAssessments.filter(a => {
+      if (courseFilter && String(a.subject_id) !== String(courseFilter)) return false;
+      if (typeFilter && a.assessment_type !== typeFilter) return false;
+      return true;
+    });
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-light);padding:24px;">No course assessments created yet. Use the form above to add one.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(a => {
+      const statusBadge = a.is_finalized
+        ? '<span class="badge badge-warning" style="background:#fef3c7;color:#92400e;">Finalized &amp; Locked</span>'
+        : (a.is_published
+          ? '<span class="badge badge-success">Published</span>'
+          : '<span class="badge badge-secondary">Draft</span>');
+
+      const canModify = accessContext.isSuperAdmin || !a.is_finalized;
+      return `
+        <tr>
+          <td><strong>${esc(a.title)}</strong>${a.instructions ? `<div style="font-size:11px;color:var(--text-light);">${esc(a.instructions)}</div>` : ''}</td>
+          <td>${esc(a.subject_name)}</td>
+          <td><span class="badge badge-primary">${esc(caTypeLabels[a.assessment_type] || a.assessment_type)}</span></td>
+          <td><strong>${a.max_marks}</strong></td>
+          <td><div>${esc(a.assessment_date || '')}</div><div style="font-size:11px;color:var(--text-light);">${esc(a.academic_year)} &bull; ${esc(a.semester)}</div></td>
+          <td>${statusBadge}</td>
+          <td>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-primary ca-enter-marks-btn" data-id="${esc(a.id)}">${canModify ? 'Enter Marks' : 'View Marks'}</button>
+              ${canModify ? `<button type="button" class="btn btn-sm btn-outline ca-edit-btn" data-id="${esc(a.id)}">Edit</button>` : ''}
+              ${canModify ? `<button type="button" class="btn btn-sm btn-outline ca-toggle-pub-btn" data-id="${esc(a.id)}" data-pub="${a.is_published ? '1' : '0'}">${a.is_published ? 'Unpublish' : 'Publish'}</button>` : ''}
+              ${!a.is_finalized ? `<button type="button" class="btn btn-sm btn-outline ca-finalize-btn" data-id="${esc(a.id)}" style="border-color:#d97706;color:#b45309;">Lock</button>` : ''}
+              ${canModify ? `<button type="button" class="btn btn-sm btn-outline ca-delete-btn" data-id="${esc(a.id)}" style="border-color:var(--danger);color:var(--danger);">Delete</button>` : ''}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.querySelectorAll('.ca-enter-marks-btn').forEach(btn => {
+      btn.onclick = () => openMarksModal(btn.dataset.id);
+    });
+    tbody.querySelectorAll('.ca-edit-btn').forEach(btn => {
+      btn.onclick = () => startEditAssessment(btn.dataset.id);
+    });
+    tbody.querySelectorAll('.ca-toggle-pub-btn').forEach(btn => {
+      btn.onclick = async () => {
+        const nextPub = btn.dataset.pub !== '1';
+        const { error } = await window.supaDB.updateCourseAssessment(btn.dataset.id, { is_published: nextPub });
+        if (error) return window.showToast('Update failed: ' + error.message, 'error');
+        window.showToast(nextPub ? 'Results published to students.' : 'Assessment set to draft.', 'success');
+        loadCourseAssessments();
+      };
+    });
+    tbody.querySelectorAll('.ca-finalize-btn').forEach(btn => {
+      btn.onclick = () => finalizeAssessmentAction(btn.dataset.id);
+    });
+    tbody.querySelectorAll('.ca-delete-btn').forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm('Delete this assessment and its scores? This cannot be undone.')) return;
+        const { error } = await window.supaDB.deleteCourseAssessment(btn.dataset.id);
+        if (error) return window.showToast('Delete failed: ' + error.message, 'error');
+        window.showToast('Assessment deleted.', 'success');
+        loadCourseAssessments();
+      };
+    });
+  }
+
+  document.getElementById('caFilterCourse')?.addEventListener('change', renderCourseAssessmentsTable);
+  document.getElementById('caFilterType')?.addEventListener('change', renderCourseAssessmentsTable);
+
+  function resetAssessmentForm() {
+    document.getElementById('caEditId').value = '';
+    document.getElementById('courseAssessmentForm').reset();
+    document.getElementById('caDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('caYear').value = '2025/2026';
+    document.getElementById('caMaxMarks').value = '20';
+    document.getElementById('caPublishCb').checked = true;
+    document.getElementById('assessmentFormHeading').textContent = 'Create Course Assessment';
+    document.getElementById('caSaveBtn').textContent = 'Create Assessment';
+    document.getElementById('resetAssessmentFormBtn').style.display = 'none';
+  }
+  document.getElementById('resetAssessmentFormBtn')?.addEventListener('click', resetAssessmentForm);
+
+  function startEditAssessment(id) {
+    const a = allAssessments.find(item => item.id === id);
+    if (!a) return;
+    document.getElementById('caEditId').value = a.id;
+    document.getElementById('caTitle').value = a.title;
+    document.getElementById('caCourseSelect').value = a.subject_id;
+    document.getElementById('caType').value = a.assessment_type;
+    document.getElementById('caMaxMarks').value = a.max_marks;
+    document.getElementById('caDate').value = a.assessment_date || '';
+    document.getElementById('caYear').value = a.academic_year || '2025/2026';
+    document.getElementById('caSemester').value = a.semester || 'Semester 1';
+    document.getElementById('caPublishCb').checked = Boolean(a.is_published);
+    document.getElementById('caInstructions').value = a.instructions || '';
+    document.getElementById('assessmentFormHeading').textContent = 'Edit Course Assessment';
+    document.getElementById('caSaveBtn').textContent = 'Save Assessment Changes';
+    document.getElementById('resetAssessmentFormBtn').style.display = 'inline-block';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  document.getElementById('courseAssessmentForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const editId = document.getElementById('caEditId').value;
+    const courseSel = document.getElementById('caCourseSelect');
+    const subjectId = courseSel.value;
+    const subjectObj = allSubjects.find(s => String(s.id) === String(subjectId));
+    const maxMarks = parseFloat(document.getElementById('caMaxMarks').value);
+    if (!subjectId || !subjectObj) return window.showToast('Please select a course.', 'error');
+    if (isNaN(maxMarks) || maxMarks <= 0) return window.showToast('Maximum marks must be greater than 0.', 'error');
+
+    const payload = {
+      subject_id: subjectId,
+      subject_name: subjectObj.name,
+      title: document.getElementById('caTitle').value.trim(),
+      assessment_type: document.getElementById('caType').value,
+      max_marks: maxMarks,
+      assessment_date: document.getElementById('caDate').value,
+      academic_year: document.getElementById('caYear').value.trim() || '2025/2026',
+      semester: document.getElementById('caSemester').value,
+      instructions: document.getElementById('caInstructions').value.trim() || null,
+      is_published: document.getElementById('caPublishCb').checked
+    };
+
+    const res = editId
+      ? await window.supaDB.updateCourseAssessment(editId, payload)
+      : await window.supaDB.createCourseAssessment(payload);
+
+    if (res.error) return window.showToast('Save failed: ' + res.error.message, 'error');
+    window.showToast(editId ? 'Assessment updated.' : 'Course assessment created!', 'success');
+    resetAssessmentForm();
+    loadCourseAssessments();
+  });
+
+  async function finalizeAssessmentAction(assessmentId) {
+    if (!confirm('Finalize and lock this assessment?\n\nOnce locked, scores become read-only to lecturers and results are published to students.')) return;
+    const { error } = await window.supaDB.finalizeCourseAssessment(assessmentId);
+    if (error) return window.showToast('Failed to finalize: ' + error.message, 'error');
+    window.showToast('Assessment finalized and locked.', 'success');
+    document.getElementById('marksEntryModal')?.classList.remove('active');
+    loadCourseAssessments();
+  }
+
+  // ─── Class-Wide & Individual Marks Entry Modal ─────────────────────────────
+  const marksModal = document.getElementById('marksEntryModal');
+  document.getElementById('closeMarksModal')?.addEventListener('click', () => marksModal?.classList.remove('active'));
+
+  async function openMarksModal(assessmentId) {
+    const assessment = allAssessments.find(a => a.id === assessmentId);
+    if (!assessment || !marksModal) return;
+    activeMarksAssessment = assessment;
+
+    const lockedForUser = Boolean(assessment.is_finalized && !accessContext.isSuperAdmin);
+    document.getElementById('marksModalTitle').textContent = `Marks Entry — ${assessment.title}`;
+    document.getElementById('marksModalSubtitle').textContent = `${assessment.subject_name} | ${caTypeLabels[assessment.assessment_type] || assessment.assessment_type} | Max Marks: ${assessment.max_marks}`;
+    document.getElementById('marksModalMaxLabel').textContent = assessment.max_marks;
+    document.getElementById('marksLockedBanner').style.display = lockedForUser ? 'block' : 'none';
+    document.getElementById('saveAllMarksBtn').style.display = lockedForUser ? 'none' : 'inline-flex';
+    document.getElementById('finalizeAssessmentFromModalBtn').style.display = assessment.is_finalized ? 'none' : 'inline-flex';
+
+    const tbody = document.getElementById('marksEntryTableBody');
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-light);">Loading enrolled students...</td></tr>';
+    marksModal.classList.add('active');
+
+    try {
+      const [enrollRes, studentsRes, scoresRes] = await Promise.all([
+        window.supaDB.getStudentCourseEnrollments({ subjectId: assessment.subject_id }),
+        window.supaDB.getAllStudents(),
+        window.supaDB.getAssessmentScores(assessment.id)
+      ]);
+
+      const enrolledIds = new Set((enrollRes.data || []).map(e => String(e.user_id)));
+      const enrolledStudents = (studentsRes.data || []).filter(st =>
+        enrolledIds.has(String(st.id)) ||
+        (st.course && st.course.trim().toLowerCase() === assessment.subject_name.trim().toLowerCase())
+      ).sort((a, b) => (a.full_name || a.email || '').localeCompare(b.full_name || b.email || ''));
+
+      const scoreMap = {};
+      (scoresRes.data || []).forEach(s => { scoreMap[String(s.student_id)] = s; });
+
+      if (!enrolledStudents.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-light);padding:20px;">No students enrolled in this course yet.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = enrolledStudents.map((st, idx) => {
+        const existing = scoreMap[String(st.id)];
+        const val = existing ? existing.marks_obtained : '';
+        const pct = existing && existing.percentage != null ? existing.percentage : (val !== '' ? Math.round((Number(val) / assessment.max_marks) * 1000) / 10 : null);
+        const grade = pct !== null && window.PrepTrackGrade ? window.PrepTrackGrade.getGrade(pct) : '—';
+        const badgeCls = pct !== null && window.PrepTrackGrade ? window.PrepTrackGrade.getGradeBadgeClass(pct) : 'badge-secondary';
+        const comment = existing ? (existing.lecturer_comment || '') : '';
+
+        return `
+          <tr data-student-id="${esc(st.id)}" data-search="${esc((st.full_name || '') + ' ' + (st.index_number || '') + ' ' + (st.email || '')).toLowerCase()}">
+            <td>${idx + 1}</td>
+            <td><strong>${esc(st.full_name || 'Student')}</strong><div style="font-size:11px;color:var(--text-light);">${esc(st.email || '')}</div></td>
+            <td>${esc(st.index_number || 'N/A')}</td>
+            <td>
+              <input type="number" class="admin-input marks-input" min="0" max="${assessment.max_marks}" step="0.5" value="${val}" placeholder="0 - ${assessment.max_marks}" ${lockedForUser ? 'disabled' : ''} style="width:110px;">
+            </td>
+            <td class="marks-grade-cell">
+              ${pct !== null ? `<strong>${pct}%</strong> <span class="badge ${badgeCls}">${grade}</span>` : '<span style="color:var(--text-light);">—</span>'}
+            </td>
+            <td>
+              <input type="text" class="admin-input marks-comment-input" placeholder="Feedback..." value="${esc(comment)}" ${lockedForUser ? 'disabled' : ''}>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.marks-input').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const row = inp.closest('tr');
+          const cell = row.querySelector('.marks-grade-cell');
+          const rawVal = inp.value.trim();
+          if (rawVal === '') {
+            cell.innerHTML = '<span style="color:var(--text-light);">—</span>';
+            inp.style.borderColor = '';
+            return;
+          }
+          const num = parseFloat(rawVal);
+          if (isNaN(num) || num < 0 || num > Number(assessment.max_marks)) {
+            inp.style.borderColor = 'var(--danger, #ef4444)';
+            cell.innerHTML = `<span style="color:var(--danger);font-size:12px;font-weight:700;">Exceeds max (${assessment.max_marks})</span>`;
+            return;
+          }
+          inp.style.borderColor = '';
+          const pct = Math.round((num / Number(assessment.max_marks)) * 1000) / 10;
+          const grade = window.PrepTrackGrade ? window.PrepTrackGrade.getGrade(pct) : '—';
+          const badgeCls = window.PrepTrackGrade ? window.PrepTrackGrade.getGradeBadgeClass(pct) : 'badge-secondary';
+          cell.innerHTML = `<strong>${pct}%</strong> <span class="badge ${badgeCls}">${grade}</span>`;
+        });
+      });
+    } catch (err) {
+      console.error('openMarksModal error:', err);
+      tbody.innerHTML = `<tr><td colspan="6" style="color:var(--danger);">Error loading students: ${esc(err.message)}</td></tr>`;
+    }
+  }
+
+  document.getElementById('marksStudentSearch')?.addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('#marksEntryTableBody tr[data-student-id]').forEach(tr => {
+      tr.style.display = (!q || (tr.dataset.search || '').includes(q)) ? '' : 'none';
+    });
+  });
+
+  document.getElementById('saveAllMarksBtn')?.addEventListener('click', async () => {
+    if (!activeMarksAssessment) return;
+    const rows = Array.from(document.querySelectorAll('#marksEntryTableBody tr[data-student-id]'));
+    const payload = [];
+    for (const row of rows) {
+      const valStr = row.querySelector('.marks-input').value.trim();
+      if (valStr === '') continue;
+      const num = parseFloat(valStr);
+      if (isNaN(num) || num < 0 || num > Number(activeMarksAssessment.max_marks)) {
+        window.showToast(`Invalid score (${valStr}). Marks must be between 0 and ${activeMarksAssessment.max_marks}.`, 'error');
+        row.querySelector('.marks-input').focus();
+        return;
+      }
+      payload.push({
+        assessment_id: activeMarksAssessment.id,
+        student_id: row.dataset.studentId,
+        marks_obtained: num,
+        lecturer_comment: row.querySelector('.marks-comment-input').value.trim()
+      });
+    }
+    if (!payload.length) return window.showToast('Enter at least one student mark to save.', 'warning');
+    const btn = document.getElementById('saveAllMarksBtn');
+    btn.disabled = true; btn.textContent = 'Saving...';
+    const { error } = await window.supaDB.upsertAssessmentScores(payload);
+    btn.disabled = false; btn.textContent = 'Save All Marks';
+    if (error) return window.showToast('Failed to save marks: ' + error.message, 'error');
+    window.showToast(`Saved marks for ${payload.length} student(s).`, 'success');
+    loadCourseAssessments();
+  });
+
+  document.getElementById('finalizeAssessmentFromModalBtn')?.addEventListener('click', () => {
+    if (activeMarksAssessment) finalizeAssessmentAction(activeMarksAssessment.id);
+  });
+
   // ─── Init ────────────────────────────────────────────────────────────────────
   loadSubjects();
   loadScheduledExams();
+  loadCourseAssessments();
 });

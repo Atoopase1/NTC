@@ -11,6 +11,16 @@ document.addEventListener('DOMContentLoaded', () => {
   initDashboard();
 
   async function initDashboard() {
+    // Lecturer role renders the course-scoped Lecturer Dashboard instead of student mock stats
+    if (typeof window.initLecturerDashboard === 'function') {
+      try {
+        const handled = await window.initLecturerDashboard();
+        if (handled) return;
+      } catch (lecErr) {
+        console.warn('Lecturer dashboard check failed:', lecErr);
+      }
+    }
+
     // Fetch subjects dynamically, then load dashboard data
     setTimeout(async () => {
       let subjects = ['Pedagogy', 'General Knowledge', 'Curriculum Studies', 'Assessment', 'ICT in Education', 'Educational Psychology'];

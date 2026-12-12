@@ -237,14 +237,19 @@
     //    reopened (now isOpen again), we still show the Submit button (case 2 handles this)
     let footerHtml;
     if (alreadySubmitted) {
-      if (alreadySubmitted.verification_status === 'rejected') {
+      const attStatus = alreadySubmitted.attendance_status || (alreadySubmitted.verification_status === 'rejected' ? 'absent' : 'present');
+      if (attStatus === 'absent') {
+        footerHtml = '<p class="warning-text" style="color:#ef4444;font-weight:600;">Status: Marked Absent</p>';
+      } else if (attStatus === 'late') {
+        footerHtml = '<p class="warning-text" style="color:#d97706;font-weight:600;">Status: Marked Late</p>';
+      } else if (alreadySubmitted.verification_status === 'rejected') {
         footerHtml = '<p class="warning-text" style="color:#d97706;font-weight:600;display:inline-flex;align-items:center;gap:6px;">' +
           '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
           '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>' +
           '<line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>' +
           ' Attendance Submitted (Flagged Out of Range)</p>';
       } else {
-        footerHtml = '<p class="success-text"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Attendance Submitted (Verified)</p>';
+        footerHtml = '<p class="success-text"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Attendance Verified (Present)</p>';
       }
     } else if (isOpen) {
       // Session open and student hasn't submitted (or submission was deleted by admin)
