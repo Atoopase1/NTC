@@ -775,7 +775,7 @@ body[data-theme="dark"] .navbar-actions .btn-ghost {
   align-items: center;
   justify-content: center;
   background: transparent !important;
-  color: var(--text);
+  color: var(--text-light);
   transition: color var(--transition-fast), transform var(--transition-fast);
   border: none !important;
   box-shadow: none !important;
@@ -3973,8 +3973,8 @@ body:not([data-theme="dark"]) .hero-laptop-img {
 }
 
 .pt-pill-toggle .pt-switch-track {
-  fill: #000000;
-  stroke: #ffffff;
+  fill: rgba(15, 23, 42, 0.86);
+  stroke: rgba(248, 250, 252, 0.9);
   stroke-width: 1.75;
   transition: stroke 0.22s ease, fill 0.22s ease;
 }
@@ -3994,12 +3994,12 @@ body:not([data-theme="dark"]) .hero-laptop-img {
 }
 
 .pt-pill-toggle[aria-checked="false"] .pt-switch-track {
-  fill: #f1f5f9;
-  stroke: #1e293b;
+  fill: rgba(148, 163, 184, 0.14);
+  stroke: var(--text-light, #64748b);
 }
 
 .pt-pill-toggle[aria-checked="false"] .pt-switch-knob {
-  fill: #1e293b;
+  fill: var(--text-light, #64748b);
 }
 
 .pt-settings-links {

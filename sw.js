@@ -3,7 +3,7 @@
 // Caches assets for offline use
 // ============================================
 
-const CACHE_NAME = 'preptrack-v72';
+const CACHE_NAME = 'preptrack-v73';
 
 // Core assets to cache on install
 const PRECACHE_ASSETS = [
@@ -20,7 +20,7 @@ const PRECACHE_ASSETS = [
   '/pages/courses.html',
   '/pages/attendance.html',
   '/pages/campus-tour.html',
-  '/css/style.css?v=30',
+  '/css/style.css?v=31',
   '/css/dashboard.css?v=12',
   '/css/responsive.css',
   '/css/footer.css?v=6',
