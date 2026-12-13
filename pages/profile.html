@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <!DOCTYPE html>
 <html lang="en">
 
@@ -1092,3 +1093,1118 @@
   <script src="../js/campus-map-tab.js?v=2"></script>
 </body>
 </html>
+=======
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Profile | PrepTrack</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css?v=33">
+  <link rel="stylesheet" href="../css/dashboard.css?v=12">
+  <link rel="stylesheet" href="../css/responsive.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="manifest" href="../manifest.json">
+  <link rel="icon" type="image/png" href="../icons/LOGO.PNG">
+  <meta name="theme-color" content="#00BDFD">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PrepTrack">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+
+  <style>
+    /* ─── Profile Page Scoped Styles ─── */
+
+    /* Hero Card: banner on top, identity row in normal flow below (no overflow) */
+    .profile-hero {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg, 14px);
+      overflow: hidden;
+      isolation: isolate;
+      width: 100%;
+      box-sizing: border-box;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 24px rgba(0, 189, 253, 0.10);
+    }
+
+    .profile-hero-banner {
+      position: relative;
+      height: 110px;
+      background: var(--maroon);
+      border-bottom: 3px solid var(--primary);
+    }
+
+    .profile-hero-banner::after {
+      display: none;
+    }
+
+    /* Brand mark on the banner */
+    .profile-hero-brand {
+      position: absolute;
+      top: 14px;
+      right: 18px;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px 5px 6px;
+      border-radius: 999px;
+      background: var(--surface);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.14);
+    }
+
+    .profile-hero-brand img {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      object-fit: contain;
+    }
+
+    .profile-hero-brand span {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: var(--maroon-text);
+      letter-spacing: -0.2px;
+    }
+
+    .profile-hero-brand span em {
+      font-style: normal;
+      color: var(--primary-dark);
+    }
+
+    [data-theme="dark"] .profile-hero-brand span em {
+      color: var(--primary);
+    }
+
+    /* Identity row: avatar overlaps banner, text sits fully on card surface */
+    .profile-identity {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 18px;
+      padding: 0 24px 20px;
+    }
+
+    .profile-avatar-wrap {
+      position: relative;
+      width: 88px;
+      height: 88px;
+      flex-shrink: 0;
+      margin-top: -44px;
+    }
+
+    .profile-avatar-circle {
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 4px solid var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -0.5px;
+      box-shadow: 0 4px 18px rgba(0, 189, 253, 0.25);
+      cursor: pointer;
+      transition: box-shadow 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .profile-avatar-circle:hover .avatar-cam-badge {
+      opacity: 1;
+    }
+
+    .avatar-cam-badge {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.42);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.18s;
+    }
+
+    .avatar-cam-badge svg {
+      color: #fff;
+    }
+
+    .profile-meta {
+      flex: 1;
+      min-width: 0;
+      padding-top: 12px;
+    }
+
+    .profile-display-name {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--text, #111);
+      line-height: 1.25;
+      margin: 0 0 2px;
+      overflow-wrap: anywhere;
+    }
+
+    .profile-display-email {
+      font-size: 0.85rem;
+      color: var(--text-light, #666);
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .profile-stat-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .stat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: var(--surface, #f3f4f6);
+      color: var(--text, #222);
+      border: 1px solid var(--border, #e5e7eb);
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .stat-chip-icon {
+      font-size: 0.82em;
+    }
+
+    /* ─── Two-column grid ─── */
+    .profile-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 240px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 700px) {
+      .profile-grid {
+        grid-template-columns: 1fr;
+      }
+      .profile-hero-banner { height: 96px; }
+      .profile-identity {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 8px;
+        padding: 0 16px 20px;
+      }
+      .profile-meta { padding-top: 0; width: 100%; }
+      .profile-display-email { margin-bottom: 0; }
+      .profile-hero-brand { top: 12px; right: 12px; }
+    }
+
+    @media (max-width: 380px) {
+      .profile-hero-brand span { font-size: 0.78rem; }
+      .profile-display-name { font-size: 1.15rem; }
+    }
+
+    /* ─── Compact panel card ─── */
+    .profile-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg, 14px);
+      padding: 18px 18px;
+      transition: box-shadow 0.18s;
+    }
+
+    .profile-panel:hover {
+      box-shadow: 0 2px 16px rgba(0,0,0,0.06);
+    }
+
+    .panel-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--maroon-text);
+      margin: 0 0 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border, #f0f0f0);
+    }
+
+    /* ─── Action buttons ─── */
+    .action-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border, #e5e7eb);
+      background: transparent;
+      color: var(--text, #222);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+      margin-bottom: 8px;
+      font-family: inherit;
+    }
+
+    .action-btn:last-child {
+      margin-bottom: 0;
+    }
+
+    .action-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .action-btn.danger {
+      border-color: transparent;
+      color: #B83B32;
+    }
+
+    .action-btn.danger:hover {
+      background: var(--danger-ghost);
+      border-color: rgba(91, 16, 11, 0.35);
+      color: var(--danger);
+    }
+
+    .action-btn-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--surface-hover);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.14s;
+    }
+
+    .action-btn:hover .action-btn-icon {
+      background: var(--primary-ghost);
+    }
+
+    .action-btn.danger .action-btn-icon {
+      background: var(--danger-ghost);
+    }
+
+    .action-btn.danger:hover .action-btn-icon {
+      background: rgba(91, 16, 11, 0.2);
+    }
+
+    /* ─── Info rows ─── */
+    .info-row {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border, #f0f0f0);
+    }
+
+    .info-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .info-row:first-of-type {
+      padding-top: 0;
+    }
+
+    .info-label {
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--text-light, #9ca3af);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .info-value {
+      font-size: 0.84rem;
+      color: var(--text, #111);
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .info-locked {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.65rem;
+      color: var(--text-light, #aaa);
+      background: var(--surface, #f3f4f6);
+      border-radius: 4px;
+      padding: 1px 5px;
+      border: 1px solid var(--border, #e5e7eb);
+    }
+
+    /* ─── Slide-in forms ─── */
+    .profile-form-panel {
+      grid-column: 1 / -1;
+      max-height: 0;
+      overflow: hidden;
+      opacity: 0;
+      transition: max-height 0.35s cubic-bezier(0.4,0,0.2,1), opacity 0.25s ease, margin-top 0.3s;
+      pointer-events: none;
+      margin-top: 0;
+    }
+
+    .profile-form-panel.open {
+      max-height: 700px;
+      opacity: 1;
+      pointer-events: auto;
+      margin-top: 0;
+    }
+
+    .profile-form-inner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg, 14px);
+      padding: 22px 24px 24px;
+    }
+
+    .form-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .form-panel-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text, #111);
+    }
+
+    .form-panel-close {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid var(--border, #e5e7eb);
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text-light, #888);
+      transition: background 0.14s;
+      font-family: inherit;
+    }
+
+    .form-panel-close:hover {
+      background: var(--surface, #f5f5f5);
+      color: var(--text, #222);
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 540px) {
+      .form-grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .form-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border, #f0f0f0);
+    }
+
+    /* dark mode glassmorphism accents */
+    [data-theme="dark"] .profile-panel,
+    body.dark .profile-panel {
+      background: rgba(255,255,255,0.04);
+      border-color: rgba(255,255,255,0.09);
+      backdrop-filter: blur(12px);
+    }
+
+    [data-theme="dark"] .profile-form-inner,
+    body.dark .profile-form-inner {
+      background: rgba(255,255,255,0.05);
+      border-color: rgba(255,255,255,0.09);
+      backdrop-filter: blur(16px);
+    }
+
+    [data-theme="dark"] .stat-chip,
+    body.dark .stat-chip {
+      background: rgba(255,255,255,0.07);
+      border-color: rgba(255,255,255,0.1);
+      color: rgba(255,255,255,0.85);
+    }
+
+    [data-theme="dark"] .action-btn,
+    body.dark .action-btn {
+      border-color: rgba(255,255,255,0.09);
+      color: rgba(255,255,255,0.85);
+    }
+
+    [data-theme="dark"] .action-btn:hover,
+    body.dark .action-btn:hover {
+      background: rgba(0, 189, 253, 0.16);
+      border-color: rgba(86, 186, 248, 0.4);
+    }
+
+    [data-theme="dark"] .info-row,
+    body.dark .info-row {
+      border-color: rgba(255,255,255,0.07);
+    }
+
+    [data-theme="dark"] .panel-title,
+    body.dark .panel-title {
+      border-color: rgba(255,255,255,0.08);
+    }
+
+    /* input file hidden */
+    #avatarUpload { display: none; }
+
+    /* Page content wrapper */
+    .profile-page-content {
+      padding: 24px 24px 48px;
+      max-width: 860px;
+      width: 100%;
+      box-sizing: border-box;
+      position: relative;
+      z-index: 0;
+    }
+
+    @media (max-width: 600px) {
+      .profile-page-content {
+        padding: 16px 14px 48px;
+      }
+    }
+
+    /* Role badge */
+    .role-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(0, 189, 253, 0.12);
+      color: var(--primary);
+      border: 1px solid rgba(0, 189, 253, 0.22);
+    }
+
+    [data-theme="dark"] .role-badge,
+    body.dark .role-badge {
+      background: rgba(86, 186, 248, 0.16);
+      color: #56BAF8;
+      border-color: rgba(86, 186, 248, 0.35);
+    }
+
+    /* Divider line */
+    .section-divider {
+      grid-column: 1 / -1;
+      height: 1px;
+      background: var(--border, #e5e7eb);
+      margin: 2px 0 4px;
+      opacity: 0.6;
+    }
+  </style>
+
+  <style id="profile-polish">
+    /* ─── Profile polish: refined surfaces, restrained motion ─── */
+    :root { --pp-ease: cubic-bezier(0.22, 0.61, 0.36, 1); --pp-line: var(--border, #e5e7eb); }
+
+    .profile-page-content { margin: 0; }
+
+    /* Hero: solid logo maroon anchored by sky blue trim */
+    .profile-hero {
+      border-radius: 16px;
+      box-shadow: 0 1px 2px rgba(16,24,40,.05), 0 8px 24px -8px rgba(16,24,40,.10);
+    }
+    .profile-hero-banner {
+      height: 120px;
+      background: var(--maroon);
+      border-bottom: 3px solid var(--primary);
+    }
+    .profile-hero-brand {
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgba(0,0,0,.14);
+    }
+    .profile-avatar-circle {
+      background: var(--primary);
+      border-width: 4px;
+      box-shadow: 0 0 0 1px var(--pp-line), 0 6px 16px -4px rgba(0, 189, 253, .35);
+      transition: transform .25s var(--pp-ease), box-shadow .25s var(--pp-ease);
+    }
+    .profile-avatar-circle:hover { transform: scale(1.03); box-shadow: 0 0 0 1px var(--pp-line), 0 10px 22px -6px rgba(0, 189, 253, .45); }
+    .avatar-cam-badge { transition: opacity .2s var(--pp-ease); backdrop-filter: blur(1px); }
+    .profile-display-name { font-size: 1.4rem; letter-spacing: -.01em; }
+    .profile-display-name:empty, .profile-display-name.is-loading { min-width: 160px; }
+    .stat-chip { padding: 4px 11px; transition: border-color .2s var(--pp-ease), transform .2s var(--pp-ease); }
+    .stat-chip:hover { border-color: rgba(10,60,201,.45); transform: translateY(-1px); }
+
+    /* Panels */
+    .profile-panel {
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 1px 2px rgba(16,24,40,.04);
+      transition: box-shadow .25s var(--pp-ease), border-color .25s var(--pp-ease);
+    }
+    .profile-panel:hover { box-shadow: 0 6px 20px -8px rgba(16,24,40,.14); border-color: rgba(10,60,201,.22); }
+    .panel-title { letter-spacing: .09em; font-size: .7rem; }
+
+    /* Actions */
+    .action-btn {
+      position: relative;
+      padding: 10px 12px;
+      transition: background .18s var(--pp-ease), border-color .18s var(--pp-ease), color .18s var(--pp-ease), transform .18s var(--pp-ease), box-shadow .18s var(--pp-ease);
+    }
+    .action-btn:hover { transform: translateX(2px); box-shadow: 0 2px 8px -4px rgba(10,60,201,.3); }
+    .action-btn:active { transform: translateX(2px) scale(.985); }
+    .action-btn.danger:hover { box-shadow: none; }
+    .action-btn:focus-visible, .form-panel-close:focus-visible, .profile-avatar-circle:focus-visible {
+      outline: 2px solid #1B6BE0; outline-offset: 2px;
+    }
+    .action-btn-icon { transition: background .18s var(--pp-ease), transform .18s var(--pp-ease); }
+    .action-btn:hover .action-btn-icon { transform: scale(1.06); }
+
+    /* Info rows */
+    .info-row { transition: background .15s var(--pp-ease); border-radius: 8px; }
+    .info-row:hover { background: color-mix(in srgb, var(--surface, #f3f4f6) 70%, transparent); }
+    .info-value:empty::before, .info-value.is-empty { color: var(--text-light, #9aa0aa); }
+
+    /* Skeleton shimmer for loading text */
+    .is-loading {
+      color: transparent !important; border-radius: 6px; user-select: none;
+      background: linear-gradient(90deg, var(--surface, #eef0f3) 25%, color-mix(in srgb, var(--surface, #eef0f3) 55%, #fff) 50%, var(--surface, #eef0f3) 75%);
+      background-size: 200% 100%; animation: pp-shimmer 1.3s linear infinite;
+    }
+    @keyframes pp-shimmer { to { background-position: -200% 0; } }
+
+    /* Entrance: short, staggered fade-up (runs once) */
+    @keyframes pp-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .profile-hero, .profile-grid > .profile-panel, #profileExamHistory {
+      animation: pp-rise .45s var(--pp-ease) both;
+    }
+    .profile-grid > .profile-panel:nth-child(1) { animation-delay: .06s; }
+    .profile-grid > .profile-panel:nth-child(2) { animation-delay: .12s; }
+    #profileExamHistory { animation-delay: .18s; }
+
+    /* Form panels: smoother reveal */
+    .profile-form-panel { transition: max-height .35s var(--pp-ease), opacity .25s var(--pp-ease), margin-top .3s; }
+    .form-input { transition: border-color .15s var(--pp-ease), box-shadow .15s var(--pp-ease); }
+    .form-input:focus { border-color: #1B6BE0; box-shadow: 0 0 0 3px rgba(27,107,224,.16); outline: none; }
+
+    @media (max-width: 700px) {
+      .profile-hero-banner { height: 100px; }
+      .profile-panel { padding: 16px; }
+      .action-btn:hover { transform: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .profile-hero, .profile-grid > .profile-panel, #profileExamHistory, .is-loading { animation: none !important; }
+      .profile-page-content * { transition-duration: .01ms !important; }
+    }
+  </style>
+
+  <script src="/js/install.js?v=1"></script>
+  <style>
+    .details-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border, #f0f0f0); }
+    .details-head .panel-title { margin: 0; padding: 0; border: 0; }
+    .icon-edit-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border, #e5e7eb); background: var(--surface, #fff); color: var(--text, #111); cursor: pointer; }
+    .icon-edit-btn:hover, .icon-edit-btn:focus-visible { background: var(--surface-hover, #f3f4f6); }
+    .details-section { margin-bottom: 18px; }
+    .details-section:last-child { margin-bottom: 0; }
+    .details-section-title, .form-section-title { margin: 0 0 8px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--primary, #00BDFD); }
+    .form-section-title { margin: 6px 0 -4px; padding-top: 10px; border-top: 1px solid var(--border, #f0f0f0); }
+    .form-section-title:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+    .form-hint { display: block; margin-top: 4px; font-size: 0.78rem; color: var(--text-light, #6b7280); }
+    .info-value { overflow-wrap: anywhere; }
+    /* ─── In-place editing of My Details ─── */
+    .details-head-actions { display: flex; align-items: center; gap: 8px; }
+    .details-cancel-btn { border: 1px solid var(--border, #e5e7eb); background: transparent; color: var(--text, #111); border-radius: 999px; padding: 0 14px; height: 40px; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .details-cancel-btn:hover { background: var(--surface-hover, #f3f4f6); }
+    .details-cancel-btn[hidden] { display: none; }
+    .icon-edit-btn .ico-save, .icon-edit-btn .edit-btn-label,
+    .action-btn .ico-save { display: none; }
+    .icon-edit-btn.is-save { width: auto; padding: 0 16px 0 12px; gap: 6px; border-radius: 999px; background: var(--primary, #00BDFD); border-color: var(--primary, #00BDFD); color: #fff; font-size: 0.82rem; font-weight: 700; font-family: inherit; }
+    .icon-edit-btn.is-save:hover, .icon-edit-btn.is-save:focus-visible { filter: brightness(0.95); background: var(--primary, #00BDFD); }
+    .icon-edit-btn.is-save .ico-edit, .action-btn.is-save .ico-edit { display: none; }
+    .icon-edit-btn.is-save .ico-save { display: block; }
+    .icon-edit-btn.is-save .edit-btn-label { display: inline; }
+    .action-btn.is-save { background: var(--primary, #00BDFD); border-color: var(--primary, #00BDFD); color: #fff; }
+    .action-btn.is-save:hover { background: var(--primary, #00BDFD); color: #fff; filter: brightness(0.95); }
+    .action-btn.is-save .action-btn-icon { background: rgba(255,255,255,0.22); }
+    .action-btn.is-save .ico-save { display: block; }
+    .icon-edit-btn:disabled, .action-btn:disabled { opacity: 0.6; cursor: wait; }
+
+    .info-edit { display: none; margin-top: 4px; }
+    .info-edit .form-input { width: 100%; box-sizing: border-box; }
+    #securityWidget.is-editing .info-view { display: none; }
+    #securityWidget.is-editing .info-edit { display: block; }
+    #securityWidget.is-editing .details-section-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+    #securityWidget.is-editing .info-row { border-bottom: 0; padding: 0; }
+    #securityWidget.is-editing .info-row:hover { background: transparent; }
+    #securityWidget.is-editing .info-row.wide { grid-column: 1 / -1; }
+    #securityWidget.is-editing .details-section { margin-bottom: 22px; }
+    .form-actions.edit-only { display: none; }
+    #securityWidget.is-editing .form-actions.edit-only { display: flex; }
+    @media (max-width: 540px) {
+      #securityWidget.is-editing .details-section-body { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Navigation -->
+  <nav class="navbar">
+    <div class="container" style="max-width: 100%;">
+      <div style="display: flex; align-items: center; gap: var(--space-md);">
+        <button class="sidebar-toggle-btn" id="sidebarToggle" aria-label="Toggle Sidebar">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+        <a href="dashboard.html" class="navbar-brand">
+          <div class="brand-icon"><img src="../icons/LOGO.PNG" alt="PrepTrack Logo"></div>
+          <span>Prep<em>Track</em></span>
+        </a>
+      </div>
+      <div class="navbar-user" style="display: flex; align-items: center; gap: var(--space-sm);">
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle Dark Mode"></button>
+        <div style="position: relative;">
+          <div class="user-profile-btn" id="userProfileBtn">
+            <img src="" alt="Profile" class="user-avatar" id="userAvatar" onerror="this.style.display='none'">
+            <span class="user-avatar-initials" style="display:none;"></span>
+            <span class="user-name">User Name</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </div>
+          <div class="user-dropdown-menu" id="userDropdownMenu">
+            <a href="profile.html" class="dropdown-item">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+              My Profile
+            </a>
+            <div class="dropdown-divider"></div>
+            <a href="#" class="dropdown-item danger" id="logoutBtn">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+              Log Out
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="dashboard-layout">
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-nav">
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Menu</div>
+          <a href="dashboard.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" x2="18" y1="20" y2="10" /><line x1="12" x2="12" y1="20" y2="4" /><line x1="6" x2="6" y1="20" y2="14" /></svg></span>
+            Dashboard
+          </a>
+          <a href="exam.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg></span>
+            Mock Exams
+          </a>
+          <a href="resources.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
+            Study Resources
+          </a>
+          <a href="past-questions.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9.09 12a2.5 2.5 0 0 1 4.86.83c0 1.67-2.5 2.5-2.5 2.5"/><line x1="12" y1="19" x2="12.01" y2="19"/></svg></span>
+            Past Questions
+            <span class="sidebar-badge">New</span>
+          </a>
+          <a href="courses.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
+            My Courses
+          </a>
+          <a href="attendance.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            Attendance
+          </a>
+          <a href="campus-tour.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
+            Campus Map
+          </a>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Account</div>
+          <a href="profile.html" class="sidebar-link active">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+            Profile Settings
+          </a>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Campus &amp; Support</div>
+          <a href="https://geniusmarket.online" target="_blank" rel="noopener" class="sidebar-partner-link" title="Buy or order anything on campus">
+            <img src="../assets/gm.jpeg" alt="Genius Market" class="sidebar-partner-logo">
+            <div class="sidebar-partner-meta">
+              <strong>Genius Market</strong>
+              <span>Buy &amp; order on campus</span>
+            </div>
+          </a>
+          <a href="https://technoidfix.online" target="_blank" rel="noopener" class="sidebar-partner-link" title="Engineering support, project ideas & fabrication">
+            <img src="../assets/technoidfix.jpeg" alt="TechnoidFix" class="sidebar-partner-logo">
+            <div class="sidebar-partner-meta">
+              <strong>TechnoidFix</strong>
+              <span>Engineering &amp; fabrication</span>
+            </div>
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="dashboard-main main-content">
+      <div class="profile-page-content">
+
+        <!-- ── Hero Banner ── -->
+        <div class="profile-hero">
+          <div class="profile-hero-banner">
+            <div class="profile-hero-brand">
+              <img src="../icons/LOGO.PNG" alt="" onerror="this.style.display='none'">
+              <span>Prep<em>Track</em></span>
+            </div>
+          </div>
+
+          <!-- Identity row (in flow, below banner) -->
+          <div class="profile-identity">
+            <!-- Avatar -->
+            <div class="profile-avatar-wrap">
+              <label for="avatarUpload" style="display:block; width:100%; height:100%; cursor:pointer;">
+                <div class="profile-avatar-circle" id="profileAvatarInitials">
+                  <span id="profileAvatarText">U</span>
+                  <div class="avatar-cam-badge">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  </div>
+                </div>
+              </label>
+              <input type="file" id="avatarUpload" accept="image/*">
+            </div>
+
+            <!-- Name / Email -->
+            <div class="profile-meta">
+              <p class="profile-display-name" id="profileDisplayName">Loading…</p>
+              <p class="profile-display-email" id="profileDisplayEmail">—</p>
+            </div>
+          </div>
+        </div>
+        <!-- /Hero Banner -->
+
+        <!-- ── Two-column grid ── -->
+        <div class="profile-grid">
+
+          <!-- Left: My Details (view mode by default, edited in place) -->
+          <div class="profile-panel" id="securityWidget">
+            <form id="profileForm" novalidate>
+              <div class="details-head">
+                <p class="panel-title">My Details</p>
+                <div class="details-head-actions">
+                  <button type="button" class="details-cancel-btn" id="cancelEditBtn" hidden>Cancel</button>
+                  <button type="button" class="icon-edit-btn" id="editDetailsIconBtn" aria-label="Edit details" title="Edit details">
+                    <svg class="ico-edit" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    <svg class="ico-save" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span class="edit-btn-label">Save</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="details-section">
+                <p class="details-section-title">Student Information</p>
+                <div class="details-section-body">
+              <div class="info-row">
+                <label class="info-label" for="profileName">Name</label>
+                <span class="info-value info-view" id="_infoName">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileName" name="name" placeholder="Your full name" autocomplete="name"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileIndexNumber">Index Number</label>
+                <span class="info-value info-view" id="_infoIndex">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileIndexNumber" name="index_number" placeholder="e.g. UENR/0124" maxlength="40" autocomplete="off"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileProgramme">Programme</label>
+                <span class="info-value info-view" id="_infoProgramme">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileProgramme" name="programme" placeholder="e.g. BSc. Computer Engineering" maxlength="120" autocomplete="off"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileLevel">Level in Programme</label>
+                <span class="info-value info-view" id="_infoLevel">—</span>
+                <div class="info-edit"><select class="form-input" id="profileLevel" name="academic_level"><option value="">Select</option><option value="Level 100">Level 100</option><option value="Level 200">Level 200</option><option value="Level 300">Level 300</option><option value="Level 400">Level 400</option></select></div>
+              </div>
+                </div>
+              </div>
+
+              <div class="details-section">
+                <p class="details-section-title">Personal Details</p>
+                <div class="details-section-body">
+              <div class="info-row">
+                <label class="info-label" for="profileTitle">Title</label>
+                <span class="info-value info-view" id="_infoTitle">—</span>
+                <div class="info-edit"><select class="form-input" id="profileTitle" name="title"><option value="">Select</option><option value="Mr.">Mr.</option><option value="Mrs.">Mrs.</option><option value="Miss">Miss</option><option value="Ms.">Ms.</option><option value="Dr.">Dr.</option><option value="Prof.">Prof.</option><option value="Rev.">Rev.</option></select></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileSurname">Surname</label>
+                <span class="info-value info-view" id="_infoSurname">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileSurname" name="surname" placeholder="Surname" autocomplete="family-name"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileOtherNames">Other Names</label>
+                <span class="info-value info-view" id="_infoOtherNames">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileOtherNames" name="other_names" placeholder="Other names" autocomplete="given-name"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileDob">Date of Birth</label>
+                <span class="info-value info-view" id="_infoDob">—</span>
+                <div class="info-edit"><input class="form-input" type="date" id="profileDob" name="dob"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileGender">Gender</label>
+                <span class="info-value info-view" id="_infoGender">—</span>
+                <div class="info-edit"><select class="form-input" id="profileGender" name="gender"><option value="">Select</option><option value="Male">Male</option><option value="Female">Female</option></select></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileMarital">Marital Status</label>
+                <span class="info-value info-view" id="_infoMarital">—</span>
+                <div class="info-edit"><select class="form-input" id="profileMarital" name="marital_status"><option value="">Select</option><option value="Single">Single</option><option value="Married">Married</option><option value="Divorced">Divorced</option><option value="Widowed">Widowed</option><option value="Separated">Separated</option></select></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileCountry">Country</label>
+                <span class="info-value info-view" id="_infoCountry">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileCountry" name="country" placeholder="e.g. Ghana" autocomplete="country-name"></div>
+              </div>
+                </div>
+              </div>
+
+              <div class="details-section">
+                <p class="details-section-title">Contact Details</p>
+                <div class="details-section-body">
+              <div class="info-row wide">
+                <span class="info-label">Email</span>
+                <span class="info-value">
+                  <span id="_infoEmail">—</span>
+                  <span class="info-locked">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  locked
+                </span>
+                </span>
+                <input type="hidden" id="profileEmail" name="email">
+                <small class="form-hint info-edit">Taken from your Google sign-up. It cannot be changed here.</small>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profilePhone">Mobile Number</label>
+                <span class="info-value info-view" id="_infoPhone">—</span>
+                <div class="info-edit"><input class="form-input" type="tel" id="profilePhone" name="phone" placeholder="+233 ..." autocomplete="tel"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileRegion">Region</label>
+                <span class="info-value info-view" id="_infoRegion">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileRegion" name="region" list="profileRegionList" placeholder="e.g. Bono" autocomplete="address-level1"><datalist id="profileRegionList"><option value="Ahafo"><option value="Ashanti"><option value="Bono"><option value="Bono East"><option value="Central"><option value="Eastern"><option value="Greater Accra"><option value="North East"><option value="Northern"><option value="Oti"><option value="Savannah"><option value="Upper East"><option value="Upper West"><option value="Volta"><option value="Western"><option value="Western North"></datalist></div>
+              </div>
+              <div class="info-row wide">
+                <label class="info-label" for="profileAddress">Address</label>
+                <span class="info-value info-view" id="_infoAddress">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileAddress" name="address" placeholder="House number, street, town" autocomplete="street-address" maxlength="200"></div>
+              </div>
+                </div>
+              </div>
+
+              <div class="form-actions edit-only">
+                <button type="button" class="btn btn-outline" id="_cancelProfileForm" style="font-size:0.82rem; padding:7px 16px;">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveDetailsBtn" style="font-size:0.82rem; padding:7px 18px;">Save Changes</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Right: Quick Actions -->
+          <div class="profile-panel" id="personalInfoWidget">
+            <p class="panel-title">Quick Actions</p>
+
+            <button class="action-btn" id="showProfileFormBtn" type="button">
+              <span class="action-btn-icon">
+                <svg class="ico-edit" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                <svg class="ico-save" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              </span>
+              <span class="action-label">Edit Profile</span>
+            </button>
+
+            <button class="action-btn" id="showPasswordFormBtn" type="button">
+              <span class="action-btn-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              Change Password
+            </button>
+
+            <button class="action-btn" id="showAppSettingsBtn" type="button" onclick="window.openSettingsModal && window.openSettingsModal()">
+              <span class="action-btn-icon" style="border:none;background:transparent;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M8.75 9.57 L9.09 7.76 L7.84 6.58 L9.28 5.14 L10.46 6.39 L12.13 5.70 L12.08 3.98 L14.12 3.98 L14.07 5.70 L15.74 6.39 L16.92 5.14 L18.36 6.58 L17.11 7.76 L17.80 9.43 L19.52 9.38 L19.52 11.42 L17.80 11.37 L17.11 13.04 L18.36 14.22 L16.92 15.66 L15.74 14.41 L13.93 14.90"/><path d="M11.35 10.70 A2.4 2.4 0 1 1 13.10 12.50"/><path d="M7.69 11.08 L7.64 9.57 L9.36 9.57 L9.31 11.08 L10.70 11.66 L11.73 10.55 L12.95 11.77 L11.84 12.80 L12.42 14.19 L13.93 14.14 L13.93 15.86 L12.42 15.81 L11.84 17.20 L12.95 18.23 L11.73 19.45 L10.70 18.34 L9.31 18.92 L9.36 20.43 L7.64 20.43 L7.69 18.92 L6.30 18.34 L5.27 19.45 L4.05 18.23 L5.16 17.20 L4.58 15.81 L3.07 15.86 L3.07 14.14 L4.58 14.19 L5.16 12.80 L4.05 11.77 L5.27 10.55 L6.30 11.66 Z"/><circle cx="8.5" cy="15.0" r="2.0"/></svg>
+              </span>
+              Appearance &amp; Accessibility
+            </button>
+
+            <button class="action-btn danger" id="logoutBtn" type="button">
+              <span class="action-btn-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              </span>
+              Log Out
+            </button>
+          </div>
+
+          <!-- Change Password Form (slide-in, full width) -->
+          <div class="profile-form-panel" id="_editPasswordPanel">
+            <div class="profile-form-inner">
+              <div class="form-panel-header">
+                <span class="form-panel-title">Change Password</span>
+                <button class="form-panel-close" id="_closePasswordForm" type="button" aria-label="Close">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+
+              <form id="passwordForm">
+                <div class="form-grid-2">
+                  <div class="form-group" style="grid-column: 1 / -1;">
+                    <label class="form-label" for="currentPassword">Current Password</label>
+                    <input class="form-input" type="password" id="currentPassword" name="currentPassword" placeholder="Enter current password" autocomplete="current-password">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="newPassword">New Password</label>
+                    <input class="form-input" type="password" id="newPassword" name="newPassword" placeholder="At least 8 characters" autocomplete="new-password">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="confirmNewPassword">Confirm Password</label>
+                    <input class="form-input" type="password" id="confirmNewPassword" name="confirmNewPassword" placeholder="Repeat new password" autocomplete="new-password">
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button type="button" class="btn btn-outline" id="_cancelPasswordForm" style="font-size:0.82rem; padding:7px 16px;">Cancel</button>
+                  <button type="submit" class="btn btn-primary" style="font-size:0.82rem; padding:7px 18px;">Update Password</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+        </div>
+        <!-- /profile-grid -->
+
+        <!-- Centralized Student Academic Record (Attendance, Assessments, Grades, Lecturer Feedback) -->
+        <div id="studentAcademicRecordSection" class="profile-panel" style="margin-top: 20px;"></div>
+
+        <!-- Exam History (populated by profile.js) -->
+        <div id="profileExamHistory" style="margin-top: 20px;"></div>
+
+      </div>
+      <!-- /profile-page-content -->
+    </main>
+  </div>
+
+  <!-- Review Modal -->
+  <div class="modal-overlay" id="reviewModal">
+    <div class="modal" style="max-width: 800px; width: 90%;">
+      <div class="modal-header">
+        <h3 class="modal-title">Exam Review</h3>
+        <button class="modal-close" onclick="window.closeModal('reviewModal')">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+        <div id="reviewModalContent">Loading review...</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="window.closeModal('reviewModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/supabase.js?v=6"></script>
+  <script src="../js/supabase-attendance.js"></script>
+  <script src="../js/app.js?v=9"></script>
+  <script src="../js/auth.js?v=12"></script>
+  <script src="../js/academic-profile.js?v=1"></script>
+  <script src="../js/profile.js?v=10"></script>
+
+  <!-- Profile page UI glue: change-password slide-in panel.
+       Editing "My Details" is handled in js/profile.js (in-place edit / save). -->
+  <script>
+    (function () {
+      var editPasswordPanel = document.getElementById('_editPasswordPanel');
+      function openPanel(panel) {
+        panel.classList.add('open');
+        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      function closePanel(panel) { panel.classList.remove('open'); }
+
+      document.getElementById('showPasswordFormBtn').addEventListener('click', function () {
+        if (editPasswordPanel.classList.contains('open')) closePanel(editPasswordPanel);
+        else openPanel(editPasswordPanel);
+      });
+      document.getElementById('_closePasswordForm').addEventListener('click', function () { closePanel(editPasswordPanel); });
+      document.getElementById('_cancelPasswordForm').addEventListener('click', function () { closePanel(editPasswordPanel); });
+    })();
+  </script>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js')
+          .catch(function (err) { console.warn('[PrepTrack] SW registration failed:', err); });
+      });
+    }
+  </script>
+
+  <script>
+    /* Profile polish: skeleton while loading, count-up on stat values */
+    (function () {
+      var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var name = document.getElementById('profileDisplayName');
+      if (name && /^Loading/.test(name.textContent)) {
+        name.classList.add('is-loading');
+        new MutationObserver(function (_, o) {
+          if (!/^Loading/.test(name.textContent)) { name.classList.remove('is-loading'); o.disconnect(); }
+        }).observe(name, { childList: true, characterData: true, subtree: true });
+      }
+      function countUp(el) {
+        var busy = false;
+        new MutationObserver(function () {
+          if (busy) return;
+          var t = el.textContent.trim();
+          if (!/^\d+(\.\d+)?$/.test(t) || reduce) return;
+          var end = parseFloat(t), dec = (t.split('.')[1] || '').length, start = performance.now(), dur = 650;
+          busy = true;
+          (function tick(now) {
+            var p = Math.min((now - start) / dur, 1), e = 1 - Math.pow(1 - p, 3);
+            el.textContent = (end * e).toFixed(dec);
+            if (p < 1) requestAnimationFrame(tick); else { el.textContent = t; setTimeout(function () { busy = false; }, 0); }
+          })(start);
+        }).observe(el, { childList: true, characterData: true, subtree: true });
+      }
+      ['profileExamsCount', 'profileAvgScore'].forEach(function (id) { var el = document.getElementById(id); if (el) countUp(el); });
+    })();
+  </script>
+  <script src="../js/campus-map-tab.js?v=2"></script>
+  <script src="../js/ta-link.js?v=1"></script>
+</body>
+</html>
+>>>>>>> aedbf24 (Add TA feature, PWA icons, and DB migrations)

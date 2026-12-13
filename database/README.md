@@ -15,6 +15,8 @@ All Supabase SQL files for the PrepTrack platform.
 | `fix_rls.sql` | Row Level Security policies clean-up. |
 | `setup_messages.sql` | Messaging/notifications schema. |
 | `setup_social.sql` | Social and community features schema. |
+| `ta_migration.sql` | **Teaching Assistants** — run last, after `multi_lecturer_migration.sql` and `security_hardening.sql`. |
+| `profile_details_migration.sql` | **Student profile details** — adds phone, date of birth, index number, programme, level, title, surname, other names, gender, marital status, country, address and region to `profiles`. Safe to re-run. |
 
 ## How to Apply
 

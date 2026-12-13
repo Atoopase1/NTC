@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -178,3 +179,185 @@
   </script></body>
 </html>
 
+=======
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Signing in... | PrepTrack</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0a0f1e;
+      color: white;
+    }
+    .callback-container {
+      text-align: center;
+      padding: 48px;
+    }
+    .spinner {
+      width: 52px;
+      height: 52px;
+      border: 3px solid rgba(86, 186, 248, 0.25);
+      border-top-color: #00BDFD;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 24px;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    h2 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+    p { color: rgba(255,255,255,0.55); font-size: 14px; }
+    .error-msg {
+      color: #f43f5e;
+      background: rgba(244,63,94,0.1);
+      padding: 12px 20px;
+      border-radius: 10px;
+      margin-top: 20px;
+      display: none;
+    }
+  </style>
+  <!-- PWA -->
+  <link rel="manifest" href="../manifest.json">
+  <link rel="icon" type="image/png" href="../icons/LOGO.PNG">
+  <meta name="theme-color" content="#00BDFD">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PrepTrack">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+</head>
+<body>
+  <div class="callback-container">
+    <div class="spinner"></div>
+    <h2>Signing you in...</h2>
+    <p>Please wait while we verify your account.</p>
+    <div class="error-msg" id="errorMsg">Sign-in failed. <a href="login.html" style="color:#56BAF8;">Try again</a></div>
+  </div>
+
+  <script src="../js/supabase.js"></script>
+  <script>
+    (async () => {
+      try {
+        if (!supabaseClient) {
+          console.error('Supabase client not initialized');
+          document.getElementById('errorMsg').style.display = 'block';
+          return;
+        }
+
+        // Check if there's an error passed from Supabase in the URL
+        const hashParams = new URLSearchParams(window.location.hash.substring(1));
+        const searchParams = new URLSearchParams(window.location.search);
+        
+        const error = hashParams.get('error') || searchParams.get('error');
+        const errorDesc = hashParams.get('error_description') || searchParams.get('error_description');
+        
+        if (error) {
+          console.error('OAuth Error:', error, errorDesc);
+          document.getElementById('errorMsg').innerHTML = `Sign-in failed: <strong>${errorDesc ? errorDesc.replace(/\+/g, ' ') : error}</strong> <br><a href="login.html" style="color:#56BAF8;">Try again</a>`;
+          document.getElementById('errorMsg').style.display = 'block';
+          // Hide spinner
+          document.querySelector('.spinner').style.display = 'none';
+          document.querySelector('h2').textContent = 'Sign-in Error';
+          document.querySelector('p').style.display = 'none';
+          return;
+        }
+
+        // Helper: once we have a session, finish the login flow
+        async function handleSession(session) {
+          const userEmail = session.user.email;
+          console.log('Auth callback: signed in as', userEmail);
+
+          // Ensure profile exists (in case db trigger is disabled/fails)
+          try {
+            if (window.supaDB && window.supaDB.createProfile) {
+              const fullName = session.user.user_metadata?.full_name || userEmail.split('@')[0];
+              await window.supaDB.createProfile(session.user.id, fullName, null, userEmail);
+            }
+          } catch (profileErr) {
+            console.warn('Profile creation in callback failed (non-fatal):', profileErr);
+          }
+
+          // Use the shared admin redirect logic
+          if (window.supaAuth && window.supaAuth.checkAdminAndRedirect) {
+            await window.supaAuth.checkAdminAndRedirect(userEmail);
+          } else {
+            // Fallback: just go to dashboard
+            window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
+          }
+        }
+
+        // â”€â”€ Strategy 1: Listen for Supabase auth state changes â”€â”€
+        // Supabase v2 processes the URL hash (#access_token=...) internally
+        // and fires onAuthStateChange with 'SIGNED_IN' when done.
+        let handled = false;
+
+        const { data: { subscription } } = supabaseClient.auth.onAuthStateChange(
+          async (event, session) => {
+            console.log('Auth state changed:', event);
+            if (handled) return; // Prevent double-fire
+            if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session) {
+              handled = true;
+              subscription.unsubscribe();
+              await handleSession(session);
+            }
+          }
+        );
+
+        // â”€â”€ Strategy 2: Fallback timeout â”€â”€
+        // If the auth event hasn't fired within 8 seconds, try getSession()
+        // as a last resort, then show error if still no session.
+        setTimeout(async () => {
+          if (handled) return;
+
+          console.warn('Auth state change did not fire within timeout, trying getSession()...');
+          try {
+            const { data: { session }, error } = await supabaseClient.auth.getSession();
+            if (session && !handled) {
+              handled = true;
+              subscription.unsubscribe();
+              await handleSession(session);
+              return;
+            }
+          } catch (e) {
+            console.error('Fallback getSession error:', e);
+          }
+
+          if (!handled) {
+            console.error('No session found after timeout. URL hash:', window.location.hash);
+            document.getElementById('errorMsg').style.display = 'block';
+            localStorage.removeItem('preptrack_is_admin');
+            localStorage.removeItem('ntc_is_admin');
+          }
+        }, 8000);
+
+      } catch (err) {
+        console.error('Auth callback error:', err);
+        document.getElementById('errorMsg').style.display = 'block';
+        localStorage.removeItem('preptrack_is_admin');
+        localStorage.removeItem('ntc_is_admin');
+      }
+    })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+          .then(reg => console.log('[PrepTrack] SW registered:', reg.scope))
+          .catch(err => console.warn('[PrepTrack] SW registration failed:', err));
+      });
+    }
+  </script></body>
+</html>
+
+>>>>>>> aedbf24 (Add TA feature, PWA icons, and DB migrations)

@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#00BDFD">
     <meta name="description"
         content="Explore the University of Energy and Natural Resources (UENR) campus interactively. View buildings, facilities, and navigate between campus locations.">
-    <link rel="icon" type="image/png" href="../icons/logo.PNG">
+    <link rel="icon" type="image/png" href="../icons/LOGO.PNG">
     <title>UENR Campus Map | PrepTrack</title>
     <link
         href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&family=Exo+2:wght@400;700;900&display=swap"
@@ -1435,6 +1435,8 @@ body { max-width: 100%; overflow-x: hidden; }
 img, video, svg, canvas, iframe { max-width: 100%; }
 input, select, textarea { font-size: 16px !important; max-width: 100%; box-sizing: border-box; }
 </style>
+  <link rel="manifest" href="/manifest.json">
+  <script src="/js/install.js?v=1"></script>
 </head>
 
 <body>
@@ -2959,6 +2961,7 @@ CREATE POLICY "Admin full access" ON campus_locations
             }
         });
     </script>
+  <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');</script>
 </body>
 
 </html>

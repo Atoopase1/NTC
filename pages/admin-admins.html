@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -625,4 +626,582 @@
     }
   </script>
 </body>
+=======
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Management | PrepTrack Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css?v=33">
+  <link rel="stylesheet" href="../css/dashboard.css?v=12">
+  <link rel="stylesheet" href="../css/responsive.css">
+  <link rel="stylesheet" href="../css/admin.css?v=26">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- PWA -->
+  <link rel="manifest" href="../manifest.json">
+  <link rel="icon" type="image/png" href="../icons/LOGO.PNG">
+  <meta name="theme-color" content="#00BDFD">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PrepTrack">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <style>
+    @media (min-width: 768px) {
+      #sidebar.admin-sidebar { transform: translateX(0) !important; z-index: 10 !important; }
+      .dashboard-main { margin-left: 260px !important; }
+    }
+    .student-avatar {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: var(--primary-ghost); color: var(--primary);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: var(--text-sm); flex-shrink: 0;
+    }
+    .student-info { display: flex; align-items: center; gap: var(--space-sm); }
+    .student-name { font-weight: 600; font-size: var(--text-sm); }
+    .student-email { font-size: var(--text-xs); color: var(--text-light); }
+    .results-modal-overlay {
+      display: none; position: fixed; inset: 0; z-index: 1000;
+      background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center;
+    }
+    .results-modal-overlay.active { display: flex; }
+    .results-modal {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-xl); padding: var(--space-xl);
+      width: 90%; max-width: 680px; max-height: 80vh; overflow-y: auto;
+    }
+    .results-modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: var(--space-lg);
+    }
+    .results-modal-title { font-size: var(--text-xl); font-weight: 700; }
+    .modal-close-btn {
+      background: none; border: none; cursor: pointer; color: var(--text-light);
+      padding: 4px; display: flex; border-radius: var(--radius-sm);
+    }
+    .modal-close-btn:hover { background: var(--surface-hover); color: var(--text); }
+    .result-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: var(--space-sm) var(--space-md);
+      border-radius: var(--radius-md); margin-bottom: var(--space-xs);
+      background: var(--bg);
+    }
+    .result-row:hover { background: var(--surface-hover); }
+    .grade-badge {
+      font-size: var(--text-xs); font-weight: 700; padding: 3px 10px;
+      border-radius: 99px;
+    }
+    .grade-a { background: #E0F7FF; color: #0095D6; }
+    .grade-b { background: rgba(86, 186, 248, 0.18); color: #0369A1; }
+    .grade-c { background: #fef9c3; color: #a16207; }
+    .grade-d { background: #fee2e2; color: #dc2626; }
+    .stat-pills { display: flex; gap: var(--space-sm); flex-wrap: wrap; margin-bottom: var(--space-lg); }
+    .stat-pill {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 99px; padding: 6px 16px;
+      font-size: var(--text-sm); display: flex; align-items: center; gap: 6px;
+    }
+    .stat-pill strong { color: var(--primary); }
+    .empty-state {
+      text-align: center; padding: var(--space-2xl);
+      color: var(--text-light); font-size: var(--text-sm);
+    }
+    /* Block badge */
+    .badge-blocked {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: rgba(244,63,94,0.12); color: #f43f5e;
+      border-radius: 99px; padding: 2px 10px; font-size: 11px; font-weight: 700;
+    }
+    .badge-blocked svg { flex-shrink: 0; }
+    /* Block modal extras */
+    .block-duration-grid {
+      display: grid; grid-template-columns: repeat(2,1fr); gap: var(--space-sm);
+      margin-bottom: var(--space-md);
+    }
+    .duration-btn {
+      padding: 12px; border-radius: var(--radius-md);
+      border: 1.5px solid var(--border); background: var(--bg);
+      color: var(--text); font-size: var(--text-sm); font-weight: 600;
+      cursor: pointer; transition: all 0.15s; text-align: center;
+    }
+    .duration-btn:hover, .duration-btn.selected {
+      border-color: #f43f5e; background: rgba(244,63,94,0.08); color: #f43f5e;
+    }
+    .btn-icon.block-btn:hover {
+      background: rgba(244,63,94,0.1); color: #f43f5e; border-color: rgba(244,63,94,0.2);
+    }
+    .btn-icon.unblock-btn:hover {
+      background: rgba(0, 189, 253,0.1); color: #0095D6; border-color: rgba(0, 189, 253,0.2);
+    }
+  </style>
+  <script src="/js/install.js?v=1"></script>
+</head>
+<body>
+
+  <!-- Navigation -->
+  <nav class="navbar">
+    <div class="container" style="max-width: 100%;">
+      <div style="display: flex; align-items: center; gap: var(--space-md);">
+        <button class="sidebar-toggle-btn" id="sidebarToggle" aria-label="Toggle Sidebar">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+        <a href="../index.html" class="navbar-brand">
+          <div class="brand-icon"><img src="../icons/LOGO.PNG" alt="PrepTrack Logo"></div>
+          <span>Admin Portal</span>
+        </a>
+      </div>
+      <div class="navbar-actions">
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle Dark Mode"></button>
+        <div class="user-dropdown">
+          <div class="user-dropdown-toggle">
+            <div class="avatar avatar-sm user-avatar-initials" id="adminNavAvatar" style="background: #f43f5e;">A</div>
+            <span class="user-name">Administrator</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </div>
+          <div class="user-dropdown-menu" id="userDropdownMenu">
+            <a href="profile.html" class="dropdown-item">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+              My Profile
+            </a>
+            <div class="dropdown-divider"></div>
+            <a href="#" class="dropdown-item danger" id="logoutBtn">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+              Log Out
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="dashboard-layout">
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <!-- Admin Sidebar -->
+    <aside class="sidebar admin-sidebar" id="sidebar">
+      <div class="sidebar-nav">
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Admin Controls</div>
+          <a href="admin-users.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+            Manage Students
+          </a>
+          <a href="admin-lessons.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
+            Lesson Materials
+          </a>
+          <a href="admin-past-questions.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9.09 12a2.5 2.5 0 0 1 4.86.83c0 1.67-2.5 2.5-2.5 2.5"/><line x1="12" y1="19" x2="12.01" y2="19"/></svg></span>
+            Past Questions
+          </a>
+          <a href="admin-exams.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg></span>
+            Scheduled Exams
+          </a>
+                    <a href="admin-attendance.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            Attendance
+          </a>
+          <a href="admin-admins.html" class="sidebar-link active" id="superAdminLink">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+            Manage Admins
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <script>
+      // Enforce Super Admin Only (Fast client check; server-side verification runs in js/admin-admins.js)
+      const cachedAdminEmail = localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email');
+      const cachedIsAdmin = localStorage.getItem('preptrack_is_admin') || localStorage.getItem('ntc_is_admin');
+      if (cachedIsAdmin !== 'true' || cachedAdminEmail !== 'atoopase@gmail.com') {
+        alert('Only the Super Admin can manage other admins.');
+        window.location.href = 'dashboard.html';
+      }
+    </script>
+
+    <!-- Main Content -->
+    <main class="dashboard-main">
+      <div class="admin-header">
+        <div class="admin-header-title">
+          <h1>Super Admin Control Center</h1>
+          <p>Manage lecturers, course assignments, administrators, and institution-wide academic audit logs.</p>
+        </div>
+      </div>
+
+      <!-- Super Admin Section Tabs -->
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:var(--space-lg); border-bottom:1px solid var(--border); padding-bottom:10px;">
+        <button type="button" class="btn btn-primary super-tab-btn" data-tab="lecturers" id="tabBtnLecturers">Lecturers &amp; Course Assignments</button>
+        <button type="button" class="btn btn-outline super-tab-btn" data-tab="admins" id="tabBtnAdmins">Manage Administrators</button>
+        <button type="button" class="btn btn-outline super-tab-btn" data-tab="reports" id="tabBtnReports">Institution Reports &amp; Audit Logs</button>
+      </div>
+
+      <!-- TAB 1: LECTURERS & COURSE ASSIGNMENTS -->
+      <section id="tabPanelLecturers">
+        <!-- Make Lecturer Card: promote a registered student, nothing else to fill in -->
+        <div class="admin-card reveal delay-1" style="margin-bottom:var(--space-lg); padding:var(--space-lg);">
+          <h2 style="font-size:var(--text-lg); font-weight:700; margin-bottom:4px;">Make a Lecturer</h2>
+          <p style="color:var(--text-light); font-size:var(--text-sm); margin-bottom:var(--space-md);">The person registers like any student. Search for them here and tap <strong>Make Lecturer</strong>. Then assign their courses below.</p>
+          <input type="search" id="lecturerCandidateSearch" class="admin-input" placeholder="Search by name, email or index number..." autocomplete="off" style="width:100%; max-width:540px;">
+          <div id="lecturerCandidates" style="margin-top:12px; display:flex; flex-direction:column; gap:8px; max-width:540px;"></div>
+        </div>
+
+        <!-- Teaching Assistants: promote a TA straight to lecturer -->
+        <div class="admin-card reveal delay-1" style="margin-bottom:var(--space-lg); padding:var(--space-lg);">
+          <h2 style="font-size:var(--text-lg); font-weight:700; margin-bottom:4px;">Teaching Assistants</h2>
+          <p style="color:var(--text-light); font-size:var(--text-sm); margin-bottom:var(--space-md);">Students that lecturers have made TAs. Tap <strong>Promote to Lecturer</strong> to make a TA a lecturer. Their TA access is removed when they are promoted, then you can assign their courses below.</p>
+          <div id="taLoading" style="font-size:13px; color:var(--text-light);">Loading TAs...</div>
+          <div id="taList" style="display:flex; flex-direction:column; gap:8px; max-width:720px;"></div>
+        </div>
+
+        <!-- Lecturer Directory -->
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:var(--space-md);">
+          <input type="text" id="lecturerSearchInput" class="admin-input" placeholder="Search lecturers by name, staff ID, email, or course..." style="max-width:400px;">
+          <div style="display:flex; gap:10px; align-items:center;">
+            <div class="admin-card" style="padding:8px 16px; display:flex; align-items:center; gap:8px;">
+              <span style="font-size:13px; color:var(--text-light); font-weight:600;">Lecturers:</span>
+              <strong style="font-size:18px; color:var(--primary);" id="statTotalLecturers">-</strong>
+            </div>
+            <button type="button" class="btn btn-primary" id="openAssignCourseGlobalBtn">+ Assign Course</button>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-table-container">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Staff ID</th>
+                  <th>Lecturer</th>
+                  <th>Assigned Courses</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="lecturersTableBody"></tbody>
+            </table>
+            <div class="loading-spinner" id="lecturersLoading"></div>
+            <div class="empty-state" id="lecturersEmpty" style="display:none; padding:var(--space-xl) 0;">
+              <h3>No lecturers registered yet</h3>
+              <p style="color:var(--text-light); font-size:var(--text-sm);">Search for a student above and tap Make Lecturer.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: MANAGE ADMINISTRATORS -->
+      <section id="tabPanelAdmins" style="display:none;">
+      <!-- Promote User to Admin Section -->
+      <div class="admin-card reveal delay-1" style="margin-top:var(--space-md); margin-bottom:var(--space-lg); padding:var(--space-lg);">
+        <div style="margin-bottom:var(--space-md);">
+          <h2 style="font-size:var(--text-lg); font-weight:700; margin-bottom:4px; display:flex; align-items:center; gap:8px;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--primary);"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+            Promote User to Admin
+          </h2>
+          <p style="color:var(--text-light); font-size:var(--text-sm);">Search for a user by email or name to grant admin privileges with granular permissions.</p>
+        </div>
+
+        <div style="display:flex; gap:10px; max-width:640px; align-items:center; margin-bottom:var(--space-md);">
+          <div style="position:relative; flex:1;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:12px; top:12px; color:var(--text-light);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="promoteSearchInput" class="admin-input" placeholder="Search user by email or name..." style="padding-left:38px;height:40px;width:100%;">
+          </div>
+          <button class="btn btn-primary" id="promoteSearchBtn" style="height:40px; white-space:nowrap;">Search User</button>
+        </div>
+
+        <!-- Found User Result & Permissions Selection Box -->
+        <div id="foundUserBox" style="display:none; background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-lg); padding:var(--space-md); margin-top:var(--space-md);">
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-sm); margin-bottom:var(--space-md); padding-bottom:var(--space-sm); border-bottom:1px solid var(--border);">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <div id="foundUserAvatar" style="width:40px; height:40px; border-radius:50%; background:var(--primary-ghost); color:var(--primary); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:16px;">U</div>
+              <div>
+                <div id="foundUserName" style="font-weight:700; color:var(--text);">User Name</div>
+                <div id="foundUserEmail" style="font-size:var(--text-xs); color:var(--text-light);">user@example.com</div>
+              </div>
+            </div>
+            <span class="badge" style="background:var(--surface-hover); color:var(--text); font-size:12px; padding:4px 10px; border-radius:99px;" id="foundUserRoleBadge">Role: Student</span>
+          </div>
+
+          <div style="margin-bottom:var(--space-md);">
+            <label style="font-weight:600; font-size:var(--text-sm); color:var(--text); display:block; margin-bottom:8px;">Grant Permissions:</label>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--text);">
+                <input type="checkbox" id="promotePermStudents" value="manage_students" checked style="width:16px;height:16px;">
+                <span>Manage Students</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--text);">
+                <input type="checkbox" id="promotePermCourses" value="manage_courses" checked style="width:16px;height:16px;">
+                <span>Manage Courses</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--text);">
+                <input type="checkbox" id="promotePermMaterials" value="manage_lessons" checked style="width:16px;height:16px;">
+                <span>Manage Learning Materials</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--text);">
+                <input type="checkbox" id="promotePermExams" value="manage_exams" checked style="width:16px;height:16px;">
+                <span>Manage Examinations</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--text);">
+                <input type="checkbox" id="promotePermAttendance" value="manage_attendance" checked style="width:16px;height:16px;">
+                <span>Manage Attendance</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--text);">
+                <input type="checkbox" id="promotePermResults" value="view_results" checked style="width:16px;height:16px;">
+                <span>View Exam Results</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--text);">
+                <input type="checkbox" id="promotePermAdmins" value="manage_admins" style="width:16px;height:16px;">
+                <span>Manage Other Admins (super admin only)</span>
+              </label>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn btn-outline" id="promoteCancelBtn" style="height:38px; font-size:13px;">Cancel</button>
+            <button class="btn btn-primary" id="promoteSubmitBtn" style="height:38px; font-size:13px;">Promote to Admin</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Current Admins Controls & Stats -->
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:var(--space-md);">
+        <div style="position:relative; flex:1; max-width:360px;">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:12px; top:12px; color:var(--text-light);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="adminSearch" class="admin-input" placeholder="Filter current admins..." style="padding-left:38px;height:40px;width:100%;">
+        </div>
+        <div class="admin-card" style="padding:8px 18px; display:flex; align-items:center; gap:10px;">
+          <span style="color:var(--text-light); font-size:var(--text-sm); font-weight:600;">Total Admins:</span>
+          <span style="font-size:20px; font-weight:800; color:var(--primary);" id="statTotalAdmins">-</span>
+        </div>
+      </div>
+
+      <!-- Admins Table -->
+      <div class="admin-card reveal delay-2">
+        <div class="admin-table-container">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Admin Name</th>
+                <th>Email</th>
+                <th>Permissions</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminsTableBody">
+              <!-- Rendered by JS -->
+            </tbody>
+          </table>
+          
+          <div class="loading-spinner" id="tableLoading"></div>
+          <div class="empty-state" id="tableEmpty" style="display:none;padding:var(--space-xl) 0;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--border-dark);margin-bottom:var(--space-md);"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <h3 style="color:var(--text);margin-bottom:var(--space-xs);">No admins found</h3>
+            <p style="color:var(--text-light);font-size:var(--text-sm);">Try adjusting your search criteria.</p>
+          </div>
+        </div>
+      </div>
+      </section>
+
+      <!-- TAB 3: INSTITUTION REPORTS & AUDIT LOGS -->
+      <section id="tabPanelReports" style="display:none;">
+        <div class="admin-stats" style="margin-bottom:var(--space-lg); display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:14px;">
+          <div class="stat-card" style="padding:16px;"><div class="stat-label">Active Lecturers</div><div class="stat-value" id="repLecturersCount">-</div></div>
+          <div class="stat-card" style="padding:16px;"><div class="stat-label">Course Assignments</div><div class="stat-value" id="repAssignmentsCount">-</div></div>
+          <div class="stat-card" style="padding:16px;"><div class="stat-label">Enrolled Students</div><div class="stat-value" id="repStudentsCount">-</div></div>
+          <div class="stat-card" style="padding:16px;"><div class="stat-label">Course Assessments</div><div class="stat-value" id="repAssessmentsCount">-</div></div>
+          <div class="stat-card" style="padding:16px;"><div class="stat-label">Attendance Sessions</div><div class="stat-value" id="repSessionsCount">-</div></div>
+        </div>
+
+        <div class="admin-card" style="padding:var(--space-lg); margin-bottom:var(--space-lg);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:var(--space-md);">
+            <div>
+              <h2 style="font-size:var(--text-lg); font-weight:700; margin-bottom:4px;">Academic Activity &amp; Audit Trail</h2>
+              <p style="font-size:var(--text-sm); color:var(--text-light);">PostgreSQL-logged changes across lecturer assignments, enrollments, assessments, marks, and attendance.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <select id="auditCourseFilter" class="admin-input" style="min-width:190px;"><option value="">All Courses</option></select>
+              <button type="button" class="btn btn-outline" id="refreshAuditLogsBtn">Refresh Logs</button>
+            </div>
+          </div>
+          <div class="admin-table-container">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Actor</th>
+                  <th>Action</th>
+                  <th>Entity</th>
+                  <th>Summary</th>
+                </tr>
+              </thead>
+              <tbody id="auditLogsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Assign / Edit Lecturer Course Modal -->
+    <div class="modal-overlay" id="assignCourseModal">
+      <div class="modal-content" style="max-width:520px;">
+        <div class="modal-header">
+          <h2 class="modal-title" id="assignCourseModalTitle">Assign Course to Lecturer</h2>
+          <button class="modal-close" id="closeAssignCourseModal">&times;</button>
+        </div>
+        <form id="assignCourseForm">
+          <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+            <input type="hidden" id="assignEditId" value="">
+            <div>
+              <label class="admin-label">Lecturer *</label>
+              <select id="assignLecturerSelect" class="admin-input" required></select>
+            </div>
+            <div>
+              <label class="admin-label">Course / Subject *</label>
+              <select id="assignCourseSelect" class="admin-input" required></select>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div>
+                <label class="admin-label">Programme</label>
+                <input type="text" id="assignProgramme" class="admin-input" value="General" placeholder="e.g. BSc Computer Eng.">
+              </div>
+              <div>
+                <label class="admin-label">Academic Level</label>
+                <select id="assignAcademicLevel" class="admin-input">
+                  <option value="All Levels">All Levels</option>
+                  <option value="Level 100">Level 100</option>
+                  <option value="Level 200">Level 200</option>
+                  <option value="Level 300">Level 300</option>
+                  <option value="Level 400">Level 400</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div>
+                <label class="admin-label">Semester</label>
+                <select id="assignSemester" class="admin-input">
+                  <option value="Semester 1">Semester 1</option>
+                  <option value="Semester 2">Semester 2</option>
+                </select>
+              </div>
+              <div>
+                <label class="admin-label">Academic Year</label>
+                <input type="text" id="assignAcademicYear" class="admin-input" value="2025/2026" placeholder="2025/2026">
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer" style="display:flex; gap:10px; justify-content:flex-end;">
+            <button type="button" class="btn btn-outline" id="cancelAssignCourseBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="saveAssignCourseBtn">Save Assignment</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Edit Lecturer Profile Modal -->
+    <div class="modal-overlay" id="editLecturerModal">
+      <div class="modal-content" style="max-width:480px;">
+        <div class="modal-header">
+          <h2 class="modal-title">Edit Lecturer Details</h2>
+          <button class="modal-close" id="closeEditLecturerModal">&times;</button>
+        </div>
+        <form id="editLecturerForm">
+          <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+            <input type="hidden" id="editLecUserId">
+            <div><label class="admin-label">Staff ID *</label><input type="text" id="editLecStaffId" class="admin-input" required></div>
+            <div><label class="admin-label">Full Name *</label><input type="text" id="editLecFullName" class="admin-input" required></div>
+            <div><label class="admin-label">Phone</label><input type="text" id="editLecPhone" class="admin-input"></div>
+            <div><label class="admin-label">Department</label><input type="text" id="editLecDept" class="admin-input"></div>
+            <div><label class="admin-label">Academic Title</label><input type="text" id="editLecTitle" class="admin-input"></div>
+          </div>
+          <div class="modal-footer" style="display:flex; gap:10px; justify-content:flex-end;">
+            <button type="button" class="btn btn-outline" id="cancelEditLecturerBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Manage Permissions Modal -->
+    <div class="modal-overlay" id="permissionsModal">
+      <div class="modal-content" style="max-width:500px;">
+        <div class="modal-header">
+          <h2 class="modal-title">Manage Admin Access</h2>
+          <button class="modal-close" id="closePermissionsModal">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div style="margin-bottom:var(--space-md); padding-bottom:var(--space-sm); border-bottom:1px solid var(--border);">
+            <strong id="modalAdminName" style="color:var(--primary);font-size:18px;"></strong>
+            <div id="modalAdminEmail" style="color:var(--text-light);font-size:14px;"></div>
+          </div>
+          
+          <div class="admin-form-row">
+            <label class="admin-label" style="font-weight:700; margin-bottom:8px; display:block;">Granular Permissions</label>
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:8px;">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                <input type="checkbox" id="permManageUsers" value="manage_students" style="width:16px;height:16px;">
+                <span>Manage Students</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                <input type="checkbox" id="permManageCourses" value="manage_courses" style="width:16px;height:16px;">
+                <span>Manage Courses</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                <input type="checkbox" id="permManageLessons" value="manage_lessons" style="width:16px;height:16px;">
+                <span>Manage Learning Materials</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                <input type="checkbox" id="permManageExams" value="manage_exams" style="width:16px;height:16px;">
+                <span>Manage Examinations</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                <input type="checkbox" id="permManageAttendance" value="manage_attendance" style="width:16px;height:16px;">
+                <span>Manage Attendance</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                <input type="checkbox" id="permViewResults" value="view_results" style="width:16px;height:16px;">
+                <span>View Exam Results</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                <input type="checkbox" id="permManageAdmins" value="manage_admins" style="width:16px;height:16px;">
+                <span>Manage Other Admins (super admin only)</span>
+              </label>
+            </div>
+          </div>
+
+          <div style="margin-top:20px; padding:12px; border-radius:8px; border:1px solid rgba(239,68,68,0.2); background:rgba(239,68,68,0.02);">
+            <div style="color:var(--danger); font-weight:700; margin-bottom:8px; font-size:13px;">Account Management & Restrictions</div>
+            <button class="btn btn-outline" id="blockAdminBtn" style="border-color:var(--danger); color:var(--danger); width:100%; margin-bottom:10px;">Block Admin Account</button>
+            <button class="btn btn-outline" id="unblockAdminBtn" style="border-color:var(--success); color:var(--success); width:100%; margin-bottom:10px; display:none;">Unblock Admin Account</button>
+            <button class="btn btn-outline" id="revokeAdminBtn" style="border-color:var(--danger); color:var(--danger); width:100%;">Revoke Admin Rights (Demote to Student)</button>
+          </div>
+        </div>
+        <div class="modal-footer" style="display:flex; gap:10px; justify-content:flex-end;">
+          <button class="btn btn-outline" id="cancelPermissionsModalBtn">Cancel</button>
+          <button class="btn btn-primary" id="savePermissionsBtn">Save Permissions</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <script src="../js/supabase.js"></script>
+  <script src="../js/app.js?v=9"></script>
+  <script src="../js/dashboard.js"></script>
+  <script src="../js/admin-admins.js?v=3"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('../sw.js').catch(err => {
+          console.warn('SW registration failed:', err);
+        });
+      });
+    }
+  </script>
+</body>
+>>>>>>> aedbf24 (Add TA feature, PWA icons, and DB migrations)
 </html>

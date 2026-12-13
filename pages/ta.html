@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TA Panel | PrepTrack</title>
+  <link rel="stylesheet" href="../css/style.css?v=33">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" href="../icons/LOGO.PNG">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    .ta { max-width: 720px; margin: 0 auto; padding: 20px 16px 96px; }
+    .ta section { border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-top: 20px; }
+    .ta h2 { font-size: 18px; margin-bottom: 12px; }
+    .ta input, .ta select, .ta textarea { width: 100%; min-height: 44px; padding: 8px 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 16px; }
+    .ta .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--border); }
+    .ta .row input, .ta .row select { width: auto; margin: 0; }
+    .ta .row input[type=number] { width: 84px; }
+    #taMsg { position: sticky; top: 0; padding: 10px 0; font-weight: 600; background: var(--background); }
+    #taMsg:empty { padding: 0; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="ta">
+    <a href="dashboard.html">Back to dashboard</a>
+    <h1 style="margin:12px 0;">TA Panel</h1>
+    <p id="taMsg" role="status"></p>
+    <select id="taCourse" aria-label="Course" hidden></select>
+
+    <section id="attSection" hidden>
+      <h2>Attendance</h2>
+      <input id="sesTitle" placeholder="Session title" maxlength="120">
+      <input id="sesClass" placeholder="Class (e.g. Class A)" value="Class A" maxlength="40">
+      <input id="sesWeek" placeholder="Week (e.g. Week 1)" value="Week 1" maxlength="40">
+      <label>Open for (minutes)<input id="sesMins" type="number" value="30" min="5" max="240"></label>
+      <label>Radius (metres)<input id="sesRadius" type="number" value="30" min="10" max="500"></label>
+      <button type="button" class="btn btn-primary btn-block" id="sesOpen">Open session at my location</button>
+      <label style="display:block;margin-top:16px;">Session<select id="sesSelect"></select></label>
+      <button type="button" class="btn btn-outline" id="sesClose">Close session</button>
+      <div id="attList"></div>
+    </section>
+
+    <section id="resSection" hidden>
+      <h2>Mock exam results <small id="resMode"></small></h2>
+      <div id="resList"></div>
+    </section>
+
+    <section id="matSection" hidden>
+      <h2>Post materials</h2>
+      <input id="matTitle" placeholder="Title" maxlength="150">
+      <label>PDF file<input id="matFile" type="file" accept="application/pdf"></label>
+      <input id="matUrl" type="url" placeholder="Or paste a link (https://...)">
+      <textarea id="matNotes" rows="3" placeholder="Notes"></textarea>
+      <button type="button" class="btn btn-primary btn-block" id="matPost">Post</button>
+      <div id="matList" style="margin-top:12px;"></div>
+    </section>
+  </main>
+  <script src="../js/supabase.js?v=6"></script>
+  <script src="../js/ta.js?v=1"></script>
+  <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');</script>
+</body>
+</html>
