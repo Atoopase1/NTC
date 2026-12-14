@@ -143,6 +143,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // Programmes are chosen from the list an admin maintains (never typed).
+  async function populateProgrammes() {
+    const select = el('profileProgramme');
+    const helper = window.PrepTrackProgrammes;
+    if (!select || !helper) return;
+    const { names, available } = await helper.load();
+    helper.fill(select, names, { placeholder: available && names.length ? 'Select programme' : 'No programmes available yet' });
+  }
+
   async function initProfile() {
     // ── Load exam history from Supabase ────────────────────────────
     let history = [];
@@ -280,6 +289,8 @@ document.addEventListener('DOMContentLoaded', () => {
       userData.phone = storedUser.phone || '';
     }
     
+    await populateProgrammes();
+
     // Fill forms
     if (document.getElementById('profileName')) document.getElementById('profileName').value = userData.fullName;
     if (document.getElementById('profileEmail')) document.getElementById('profileEmail').value = userData.email;

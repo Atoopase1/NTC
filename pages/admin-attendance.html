@@ -398,7 +398,7 @@
               </div>
               <div class="ranking-stat-pill">
                 <span>Sessions Held:</span>
-                <strong id="rankingStatSessions">0</strong>
+                <strong id="rankingStatSessions">0</strong> <button type="button" class="btn btn-sm btn-outline" id="editTimesTaken" onclick="window.adminAttendance.editAttendanceCount()">Edit times taken</button>
               </div>
               <div class="ranking-stat-pill">
                 <span>Class Average:</span>
@@ -679,6 +679,9 @@
           </div>
         </div>
 
+        <!-- Manual entry & reissue (attendance-assist.js) -->
+        <div id="attendanceAssist"></div>
+
         <!-- Records Controls -->
         <div class="admin-card" style="margin-bottom: var(--space-md);">
           <div
@@ -901,7 +904,8 @@
   <script src="../js/app.js?v=9"></script>
   <script src="../js/dashboard.js?v=25"></script>
   <script src="../js/supabase-attendance.js?v=26"></script>
-  <script src="../js/admin-attendance.js?v=27"></script>
+  <script src="../js/attendance-assist.js?v=1"></script>
+  <script src="../js/admin-attendance.js?v=29"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

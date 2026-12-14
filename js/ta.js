@@ -42,6 +42,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const loadMarks = async () => {
     const id = $('sesSelect').value;
     $('sesClose').hidden = !sessions.some(s => s.id === id && s.status !== 'closed');
+    window.PrepTrackAssist?.mount($('sesAssist'), id, loadMarks);
     if (!id) { $('attList').innerHTML = '<p>No sessions yet.</p>'; return; }
     const marks = new Map((await rpc('ta_attendance', { p_session_id: id })).map(m => [m.user_id, m.attendance_status]));
     $('attList').innerHTML = students.filter(s => s.user_id !== user.id).map(s => `

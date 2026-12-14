@@ -2480,6 +2480,52 @@ async function removeLecturerAssignment(assignmentId) {
   }
 }
 
+// --- Programmes (the list is created and managed by admins) --- //
+
+async function getProgrammes() {
+  try {
+    if (!supabaseClient) throw new Error('Supabase not initialized');
+    const { data, error } = await supabaseClient.from('programmes').select('id, name').order('name');
+    if (error) throw error;
+    return { data: data || [], error: null };
+  } catch (error) {
+    // The programmes table does not exist until database/programmes_migration.sql has been run.
+    return { data: [], error };
+  }
+}
+
+async function addProgramme(name) {
+  try {
+    const { data, error } = await supabaseClient.rpc('admin_add_programme', { p_name: name });
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) { return { data: null, error }; }
+}
+
+async function renameProgramme(id, name) {
+  try {
+    const { data, error } = await supabaseClient.rpc('admin_rename_programme', { p_id: id, p_name: name });
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) { return { data: null, error }; }
+}
+
+async function deleteProgramme(id) {
+  try {
+    const { error } = await supabaseClient.rpc('admin_delete_programme', { p_id: id });
+    if (error) throw error;
+    return { error: null };
+  } catch (error) { return { error }; }
+}
+
+async function getProgrammeUsage() {
+  try {
+    const { data, error } = await supabaseClient.rpc('admin_programme_usage');
+    if (error) throw error;
+    return { data: data || [], error: null };
+  } catch (error) { return { data: [], error }; }
+}
+
 async function getStudentCourseEnrollments(filters = {}) {
   try {
     if (!supabaseClient) throw new Error('Supabase not initialized');
@@ -2785,6 +2831,11 @@ window.supaDB = {
   updateSubject,
   deleteSubject,
   getAllStudents,
+  getProgrammes,
+  addProgramme,
+  renameProgramme,
+  deleteProgramme,
+  getProgrammeUsage,
   getAllExamResults,
   deleteStudentProfile,
   blockStudent,

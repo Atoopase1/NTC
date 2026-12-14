@@ -51,6 +51,9 @@
   let autoSyncInterval = null;
   let activeRegisterView = 'detail'; // 'detail' or 'summary' in Master Register tab
   let studentDaysPresentMap = new Map();
+  const COURSE_TOTAL = '00000000-0000-0000-0000-000000000000';
+  let countAdjustments = new Map(); // "subjectId:studentId" -> +/- correction
+  let lastSubjects = [];
 
   document.addEventListener('DOMContentLoaded', async () => {
     // Explicit event listener for Add Course button
@@ -318,6 +321,11 @@
       }
 
       // Calculate Course Metrics & Days Present
+      try {
+        const { data, error } = await client.from('attendance_count_adjustments').select('*');
+        if (!error) countAdjustments = new Map((data || []).map(r => [`${r.subject_id}:${r.student_id}`, r.adjustment]));
+      } catch (e) { console.warn('Attendance count corrections unavailable:', e); }
+      lastSubjects = subjects;
       calculateCourseMetrics(subjects);
       recalculateDaysPresent(allSubmissions);
 
@@ -530,11 +538,16 @@
           return isThisStudent && isVerified;
         }).length;
 
+        // Apply any manual corrections to the counts
+        const timesTaken = Math.max(0, sessionsHeld + (countAdjustments.get(`${sub.id}:${COURSE_TOTAL}`) || 0));
+        const adjusted = Math.max(0, attendedSessionsCount + (countAdjustments.get(`${sub.id}:${st.id}`) || 0));
+        const attended = timesTaken > 0 ? Math.min(timesTaken, adjusted) : adjusted;
+
         // Attendance Percentage
         let attendancePercentage = 0;
-        if (sessionsHeld > 0) {
-          attendancePercentage = Math.min(100, Math.round((attendedSessionsCount / sessionsHeld) * 100));
-        } else if (attendedSessionsCount > 0) {
+        if (timesTaken > 0) {
+          attendancePercentage = Math.round((attended / timesTaken) * 100);
+        } else if (attended > 0) {
           attendancePercentage = 100;
         } else {
           attendancePercentage = 0;
@@ -544,8 +557,9 @@
           id: st.id,
           fullName: st.fullName,
           indexNumber: uniqueIndex,
-          sessionsAttended: attendedSessionsCount,
-          sessionsHeld: sessionsHeld,
+          sessionsAttended: attended,
+          recordedAttended: attendedSessionsCount,
+          sessionsHeld: timesTaken,
           attendancePercentage: attendancePercentage
         };
       });
@@ -562,7 +576,8 @@
         id: sub.id,
         name: sub.name,
         studentCount: studentCount,
-        sessionsHeld: sessionsHeld,
+        sessionsHeld: Math.max(0, sessionsHeld + (countAdjustments.get(`${sub.id}:${COURSE_TOTAL}`) || 0)),
+        recordedHeld: sessionsHeld,
         classAverage: classAverage,
         enrolledStudents: enrolledStudents
       };
@@ -803,6 +818,7 @@
           </td>
           <td>
             <span class="ranking-student-attended">${st.sessionsAttended} of ${sessionsHeld} sessions attended</span>
+            <button type="button" class="btn btn-sm btn-outline" style="margin-left:6px;padding:2px 8px;font-size:11px;" onclick="window.adminAttendance.editAttendanceCount('${escapeHtml(st.id)}')">Edit</button>
           </td>
           <td class="th-attendance">
             <div class="ranking-attendance-cell">
@@ -817,6 +833,30 @@
     });
 
     tbody.innerHTML = rowsHtml;
+  }
+
+  // Edit a student's attended count, or (no studentId) the times attendance was taken
+  async function editAttendanceCount(studentId) {
+    const course = currentCourse;
+    if (!course) return;
+    const student = studentId && course.enrolledStudents.find(s => String(s.id) === String(studentId));
+    const shown = student ? student.sessionsAttended : course.sessionsHeld;
+    const recorded = student ? student.recordedAttended : course.recordedHeld;
+    const max = student ? course.sessionsHeld : 1000;
+    const input = prompt(`${student ? `Times ${student.fullName} attended (0 to ${max})` : `Times attendance was taken for ${course.name}`}\nFrom records: ${recorded}`, shown);
+    if (input === null) return;
+    const value = Number(input);
+    if (!input.trim() || !Number.isInteger(value) || value < 0 || value > max) {
+      alert(`Enter a whole number from 0 to ${max}.`);
+      return;
+    }
+    const client = window.getSupabaseClient ? window.getSupabaseClient() : window.supabaseClient;
+    const key = student ? student.id : COURSE_TOTAL;
+    const { error } = await client.rpc('set_attendance_count', { p_subject_id: course.id, p_student_id: key, p_adjustment: value - recorded });
+    if (error) { alert('Could not save: ' + error.message); return; }
+    countAdjustments.set(`${course.id}:${key}`, value - recorded);
+    calculateCourseMetrics(lastSubjects);
+    openCourseRanking(course.id);
   }
 
   // --------------------------------------------
@@ -2311,6 +2351,9 @@
 
     currentSessionId = sessionId;
     switchTab('records-tab');
+    const assistBox = document.getElementById('attendanceAssist');
+    if (assistBox) delete assistBox.dataset.session; // reload each time the records are opened
+    window.PrepTrackAssist?.mount(assistBox, sessionId, () => loadSingleSessionSubmissions(sessionId));
     await loadSingleSessionSubmissions(sessionId);
     setupRealtimeSubscription(sessionId);
   }
@@ -2392,7 +2435,7 @@
             <input type="checkbox" class="rec-cb" value="${s.id}" onchange="window.adminAttendance.updateSelectedSubmissionsState()">
           </td>
           <td>${idx + 1}</td>
-          <td><strong>${escapeHtml(s.full_name || 'Student')}</strong></td>
+          <td><strong>${escapeHtml(s.full_name || 'Student')}</strong>${s.entry_method ? `<div style="font-size:11px;color:var(--text-light);">${s.entry_method === 'reissue' ? 'Reissued submission' : 'Manual entry'}</div>` : ''}</td>
           <td><span class="register-index-tag">${escapeHtml(s.index_number || 'N/A')}</span></td>
           <td>${timeStr}</td>
           <td>${distStr}</td>
@@ -2994,6 +3037,7 @@
     // Course Rankings View
     openCourseRanking,
     closeCourseRanking,
+    editAttendanceCount,
     filterRankingTable,
     copyRankingToExcel,
     exportRankingCSV,

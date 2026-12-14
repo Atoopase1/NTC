@@ -38,6 +38,7 @@
       <button type="button" class="btn btn-primary btn-block" id="sesOpen">Open session at my location</button>
       <label style="display:block;margin-top:16px;">Session<select id="sesSelect"></select></label>
       <button type="button" class="btn btn-outline" id="sesClose">Close session</button>
+      <div id="sesAssist"></div>
       <div id="attList"></div>
     </section>
 
@@ -57,7 +58,8 @@
     </section>
   </main>
   <script src="../js/supabase.js?v=6"></script>
-  <script src="../js/ta.js?v=1"></script>
+  <script src="../js/attendance-assist.js?v=1"></script>
+  <script src="../js/ta.js?v=2"></script>
   <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');</script>
 </body>
 </html>

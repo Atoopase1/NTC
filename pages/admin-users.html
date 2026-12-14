@@ -82,6 +82,42 @@
       text-align: center; padding: var(--space-2xl);
       color: var(--text-light); font-size: var(--text-sm);
     }
+    /* Compact empty states (no big blank block when nothing is selected or found) */
+    .empty-state { padding: var(--space-md); }
+    #modalStatPills:empty { display: none; }
+    /* TA Management & Programmes */
+    .ta-sub, .ta-lect span, .ta-course-head span, .ta-who span, .prog-row small { display: block; font-size: var(--text-xs); color: var(--text-light); }
+    .ta-sub { font-size: var(--text-sm); }
+    .ta-find { position: relative; margin-bottom: var(--space-sm); }
+    .ta-results { margin-top: 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); max-height: 260px; overflow-y: auto; }
+    .ta-pick { display: block; width: 100%; text-align: left; padding: 9px 12px; background: none; border: none; border-bottom: 1px solid var(--border); color: var(--text); cursor: pointer; font: inherit; }
+    .ta-pick:last-child { border-bottom: none; }
+    .ta-pick:hover:not(:disabled), .ta-pick:focus-visible { background: var(--surface-hover); }
+    .ta-pick:disabled { opacity: .55; cursor: not-allowed; }
+    .ta-pick span { display: block; font-size: var(--text-xs); color: var(--text-light); }
+    .ta-none { padding: 10px 12px; font-size: var(--text-sm); color: var(--text-light); }
+    .ta-msg { margin: 0 0 var(--space-sm); font-size: var(--text-sm); }
+    .ta-lect { padding: 10px 12px; margin-bottom: var(--space-sm); border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--border); }
+    .ta-course { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; margin-bottom: var(--space-sm); }
+    .ta-course-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+    .ta-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--border); }
+    .ta-who strong { font-size: var(--text-sm); }
+    .ta-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .ta-chip { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--primary-ghost); color: var(--primary); }
+    .ta-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ta-danger { color: var(--danger); border-color: var(--danger); }
+    .ta-editor { margin-top: 8px; padding: 12px; border-radius: var(--radius-md); background: var(--bg); border: 1px solid var(--border); }
+    .ta-editor-title { font-weight: 700; font-size: var(--text-sm); margin-bottom: 8px; }
+    .ta-perms { display: grid; gap: 8px; margin: 10px 0; font-size: var(--text-sm); }
+    .ta-perms select { display: block; width: 100%; margin-top: 4px; }
+    .ta-chosen { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--text-sm); }
+    .ta-editor-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .prog-add { display: flex; gap: 8px; margin-bottom: var(--space-md); }
+    .prog-add input { flex: 1; min-width: 0; }
+    .prog-list { display: flex; flex-direction: column; gap: 6px; }
+    .prog-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--text-sm); }
+    .prog-row input { flex: 1; min-width: 140px; }
+    .prog-row .prog-actions { display: flex; gap: 6px; }
     /* Block badge */
     .badge-blocked {
       display: inline-flex; align-items: center; gap: 4px;
@@ -223,6 +259,8 @@
             <option value="score_asc">Sort by Score (Lowest First)</option>
             <option value="recent">Sort by Joined Date (Recent First)</option>
           </select>
+          <button id="taManageBtn" class="btn btn-outline" style="min-height:42px;" type="button" hidden>TA Management</button>
+          <button id="programmesBtn" class="btn btn-outline" style="min-height:42px;" type="button" hidden>Programmes</button>
           <button id="printBtn" class="btn btn-outline" style="min-height:42px;display:flex;align-items:center;gap:6px;" type="button">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
             Print
@@ -234,18 +272,20 @@
         </div>
       </div>
 
-      <!-- Academic Filter Bar (Course, Level, Programme, Academic Year) -->
+      <!-- Academic Filter Bar: Lecturer -> Programme -> Course -> Students, then Level and Year -->
       <div class="admin-card" style="padding:14px 16px; margin-bottom:var(--space-md); display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px; align-items:stretch;">
-        <select id="filterCourseSelect" class="admin-input"><option value="">All Courses</option></select>
-        <select id="filterProgrammeSelect" class="admin-input"><option value="">All Programmes</option></select>
-        <select id="filterLevelSelect" class="admin-input">
+        <select id="filterLecturerSelect" class="admin-input" aria-label="Lecturer" hidden><option value="">All Lecturers</option></select>
+        <select id="filterProgrammeSelect" class="admin-input" aria-label="Programme"><option value="">All Programmes</option></select>
+        <select id="filterCourseSelect" class="admin-input" aria-label="Course"><option value="">All Courses</option></select>
+        <select id="filterLevelSelect" class="admin-input" aria-label="Academic level">
           <option value="">All Academic Levels</option>
           <option value="Level 100">Level 100</option>
           <option value="Level 200">Level 200</option>
           <option value="Level 300">Level 300</option>
           <option value="Level 400">Level 400</option>
         </select>
-        <select id="filterYearSelect" class="admin-input"><option value="">All Academic Years</option></select>
+        <select id="filterYearSelect" class="admin-input" aria-label="Academic year"><option value="">All Academic Years</option></select>
+        <button type="button" id="clearFiltersBtn" class="btn btn-outline">Clear filters</button>
       </div>
 
       <!-- Stats Row -->
@@ -317,7 +357,7 @@
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
         <div><label class="admin-label">Index Number</label><input type="text" id="metaIndexNumber" class="admin-input" placeholder="e.g. PS/CSC/22/001"></div>
-        <div><label class="admin-label">Programme</label><input type="text" id="metaProgramme" class="admin-input" placeholder="e.g. BSc Computer Eng."></div>
+        <div><label class="admin-label">Programme</label><select id="metaProgramme" class="admin-input"><option value="">—</option></select></div>
         <div>
           <label class="admin-label">Academic Level</label>
           <select id="metaAcademicLevel" class="admin-input">
@@ -351,6 +391,24 @@
         </div>
         <button type="button" class="btn btn-primary" id="addEnrollSubmitBtn" style="height:40px;">Enroll</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Programmes Modal (admins create and manage the list students choose from) -->
+  <div class="results-modal-overlay" id="programmesModal">
+    <div class="results-modal" style="max-width:520px; width:95%;" role="dialog" aria-modal="true" aria-labelledby="programmesTitle">
+      <div class="results-modal-header">
+        <div>
+          <div class="results-modal-title" id="programmesTitle">Programmes</div>
+          <div style="font-size:var(--text-sm);color:var(--text-light);">Students choose their programme from this list. Only admins can add or change programmes.</div>
+        </div>
+        <button class="modal-close-btn" id="closeProgrammesModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="prog-add">
+        <input type="text" id="newProgrammeName" class="admin-input" maxlength="120" placeholder="e.g. BSc. Computer Engineering" autocomplete="off">
+        <button type="button" class="btn btn-primary" id="addProgrammeBtn">Add</button>
+      </div>
+      <div id="programmeList" class="prog-list"></div>
     </div>
   </div>
 
@@ -397,8 +455,10 @@
   <script src="../js/academic-profile.js?v=1"></script>
   <script src="../js/report-pdf.js?v=2"></script>
   <script src="../js/print-report.js?v=2"></script>
-  <script src="../js/ta-manage.js?v=1"></script>
-  <script src="../js/admin-users.js?v=5"></script>
+  <script src="../js/programmes.js?v=1"></script>
+  <script src="../js/ta-manage.js?v=2"></script>
+  <script src="../js/student-filters.js?v=1"></script>
+  <script src="../js/admin-users.js?v=7"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

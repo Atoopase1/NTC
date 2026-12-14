@@ -13,6 +13,7 @@
   <!-- CSS -->
   <link rel="stylesheet" href="../css/style.css?v=33">
   <link rel="stylesheet" href="../css/dashboard.css?v=12">
+  <link rel="stylesheet" href="../css/lecturer-selection.css?v=1">
   <link rel="stylesheet" href="../css/responsive.css">
   
   <!-- Supabase -->
@@ -184,6 +185,17 @@
 
       <!-- Clean 2-Column Grid -->
       <div class="dash-grid">
+        <!-- My Lecturers: students choose whose resources and sessions they see -->
+        <div class="widget dash-card dash-card-lecturers" id="my-lecturers">
+          <div class="widget-header">
+            <h3 class="widget-title">My Lecturers</h3>
+            <button type="button" class="lp-toggle" aria-expanded="false" aria-controls="lecturerPickerBody" hidden>Change</button>
+          </div>
+          <div class="widget-body" id="lecturerPickerBody">
+            <div class="skeleton skeleton-text"></div>
+          </div>
+        </div>
+
         <div class="widget dash-card dash-card-chart">
           <div class="widget-header">
             <h3 class="widget-title">Performance Trend</h3>
@@ -229,6 +241,7 @@
   <script src="../js/app.js?v=9"></script>
   <script src="../js/auth.js?v=12"></script>
   <script src="../js/lecturer-dashboard.js?v=1"></script>
+  <script src="../js/lecturer-selection.js?v=1"></script>
   <script src="../js/dashboard.js?v=7"></script>
   <script src="../js/campus-map-tab.js?v=2"></script>
   <script>

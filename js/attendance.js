@@ -10,6 +10,8 @@
   let allSessions = [];
   let currentActiveSession = null;
   let verifiedPosition = null; // Stores GPS coords after successful location check
+  let reissuedIds = new Set(); // Sessions reissued to this student
+  let reissueSignature = '';
 
   document.addEventListener('DOMContentLoaded', async () => {
     await initAuthAndLoad();
@@ -129,9 +131,68 @@
     }, 30000);
   }
 
+  // ─── Reissued submissions ─────────────────────────────────────────────────
+  // Shown separately so course / lecturer filters can never hide them.
+  async function loadReissues() {
+    const box = document.getElementById('reissueContainer');
+    if (!box) return;
+    const client = typeof window.getSupabaseClient === 'function' ? window.getSupabaseClient() : window.supabaseClient;
+    let rows = [];
+    try {
+      const { data, error } = await client.rpc('my_attendance_reissues');
+      if (error) return;
+      rows = data || [];
+    } catch (e) { return; }
+    reissuedIds = new Set(rows.map(r => r.session_id));
+
+    // Only redraw when the list changes, so the 30s refresh never wipes typing.
+    const signature = rows.map(r => `${r.session_id}:${r.expires_at}`).join('|');
+    if (signature === reissueSignature) return;
+    reissueSignature = signature;
+
+    box.innerHTML = rows.map(r => `
+      <div class="attendance-card" style="margin-bottom:16px;">
+        <div class="attendance-card-header">
+          <h3>${escapeHtml(r.title)}</h3>
+          <span class="status-badge active">Reissued to you</span>
+        </div>
+        <div class="attendance-card-body">
+          <p><strong>Subject:</strong> ${escapeHtml(r.subject || 'General')}</p>
+          <p><strong>Date:</strong> ${escapeHtml(r.session_date || '')}</p>
+          <p>Enter your index number before ${escapeHtml(new Date(r.expires_at).toLocaleString())}.</p>
+          <div class="form-group">
+            <input type="text" id="reissue-${escapeHtml(r.session_id)}" placeholder="Index number" aria-label="Index number" autocomplete="off" style="width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:transparent;color:inherit;font-size:16px;">
+          </div>
+          <p role="status" id="reissue-msg-${escapeHtml(r.session_id)}"></p>
+        </div>
+        <div class="attendance-card-footer">
+          <button type="button" class="btn btn-primary" onclick="window.studentAttendance.submitReissue('${escapeHtml(r.session_id)}', this)">Submit Attendance</button>
+        </div>
+      </div>`).join('');
+  }
+
+  async function submitReissue(sessionId, button) {
+    const input = document.getElementById(`reissue-${sessionId}`);
+    const msg = document.getElementById(`reissue-msg-${sessionId}`);
+    const indexNumber = input.value.trim();
+    if (!indexNumber) { msg.textContent = 'Please enter your index number.'; input.focus(); return; }
+    button.disabled = true;
+    msg.textContent = 'Submitting…';
+    const client = typeof window.getSupabaseClient === 'function' ? window.getSupabaseClient() : window.supabaseClient;
+    const { error } = await client.rpc('submit_reissued_attendance', { p_session_id: sessionId, p_index_number: indexNumber });
+    if (error) {
+      msg.textContent = error.message;
+      button.disabled = false;
+      return;
+    }
+    msg.textContent = 'Attendance recorded. You are marked present.';
+    setTimeout(loadSessions, 2000);
+  }
+
   async function loadSessions() {
     const container = document.getElementById('sessionsContainer');
     if (!container) return;
+    await loadReissues();
     container.innerHTML = '<p style="color:var(--text-light);">Loading attendance sessions...</p>';
     try {
       const { data: sessions, error } = await window.supaAttendance.getAllSessionsForStudent();
@@ -186,8 +247,33 @@
       }
       // ─────────────────────────────────────────────────────────────────
 
+      // ── Filter to the student's selected lecturers ────────────────────
+      let scopedByLecturers = false;
+      try {
+        if (window.PrepTrackLecturers) {
+          const lecturerCtx = await window.PrepTrackLecturers.load();
+          if (lecturerCtx.active) {
+            scopedByLecturers = true;
+            if (lecturerCtx.selectedIds.size === 0) {
+              container.innerHTML = `
+                <div class="attendance-card" style="text-align:center; padding:40px 20px;">
+                  <h3 style="margin-bottom:8px;">No Lecturers Selected</h3>
+                  <p style="color:var(--text-light); margin:0 0 16px;">Attendance sessions are shown from the lecturers you select on your dashboard.</p>
+                  <a href="dashboard.html#my-lecturers" class="btn btn-primary">Choose My Lecturers</a>
+                </div>`;
+              return;
+            }
+            filteredSessions = lecturerCtx.filterSessions(filteredSessions);
+          }
+        }
+      } catch (lecErr) {
+        // Lecturer filter failed — keep the course-filtered list rather than hiding sessions
+        console.warn('Could not filter sessions by lecturers:', lecErr);
+      }
+      // ─────────────────────────────────────────────────────────────────
+
       if (filteredSessions.length === 0) {
-        container.innerHTML = `<div class="attendance-card" style="text-align:center; padding:40px 20px;"><h3>No Attendance Sessions</h3><p style="color:var(--text-light); margin:0;">There are currently no active or scheduled attendance sessions for your enrolled courses.</p></div>`;
+        container.innerHTML = `<div class="attendance-card" style="text-align:center; padding:40px 20px;"><h3>No Attendance Sessions</h3><p style="color:var(--text-light); margin:0;">There are currently no active or scheduled attendance sessions for your enrolled courses${scopedByLecturers ? ' and selected lecturers' : ''}.</p></div>`;
         return;
       }
       const submissionChecks = await Promise.all(filteredSessions.map(session => window.supaAttendance.checkAlreadySubmitted(session.id, currentUser.id)));
@@ -257,6 +343,8 @@
     } else if (!isClosed) {
       // Scheduled — not yet open
       footerHtml = `<p class="text-muted">Opens at ${start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>`;
+    } else if (reissuedIds.has(session.id)) {
+      footerHtml = '<p class="text-muted">Reissued to you: submit it at the top of this page</p>';
     } else {
       // Closed — student missed it
       footerHtml = '<p class="text-muted">Attendance is closed</p>';
@@ -742,6 +830,7 @@
     closeSubmitModal,
     handleSubmitClick,
     submitWithoutGps,
+    submitReissue,
     _retryLocation: startMapsLocationTracking
   };
 })();

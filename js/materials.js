@@ -10,12 +10,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   const subjectFilter = document.getElementById('subjectFilter');
   const categoryFilter = document.getElementById('categoryFilter');
   const yearFilter = document.getElementById('yearFilter');
+  const lecturerFilter = document.getElementById('lecturerFilter');
   const mainEl = document.querySelector('main.dashboard-main');
   const isPastQuestions = !!(mainEl && mainEl.dataset.materialsMode === 'past-questions');
   const SAVED_STORAGE_KEY = isPastQuestions ? 'preptrack_saved_past_questions' : 'preptrack_saved_materials';
   const defaultCategory = isPastQuestions ? 'Past Questions' : 'Lesson Materials';
   
   let allMaterials = [];
+  let lecturerCtx = null; // set for students on Study Resources (see js/lecturer-selection.js)
   let savedIds = JSON.parse(localStorage.getItem(SAVED_STORAGE_KEY) || '[]');
   
   // Social State
@@ -122,6 +124,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Fetch materials first (critical)
         const res = await loaderFn();
         allMaterials = res.data || [];
+
+        // Students only see resources from their selected lecturers (Study Resources only).
+        // Staff accounts, or a database without the lecturer-selection migration, are left unscoped.
+        lecturerCtx = null;
+        if (!isPastQuestions && window.PrepTrackLecturers) {
+          try {
+            lecturerCtx = await window.PrepTrackLecturers.load();
+            allMaterials = lecturerCtx.filterLessons(allMaterials);
+          } catch (lecErr) {
+            console.warn('Lecturer scoping skipped:', lecErr);
+            lecturerCtx = null;
+          }
+        }
         
         // Fetch social data (fail silently if tables not yet created)
         try {
@@ -143,7 +158,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         populateSubjectFilter(allMaterials);
         populateCategoryFilter(allMaterials);
         populateYearFilter(allMaterials);
-        renderGrid(allMaterials);
+        populateLecturerFilter();
+        if (lecturerCtx && lecturerCtx.active && allMaterials.length === 0) {
+          renderLecturerEmptyState();
+        } else {
+          renderGrid(allMaterials);
+        }
 
         const targetPostId = new URLSearchParams(window.location.search).get('post');
         if (targetPostId) {
@@ -218,6 +238,35 @@ document.addEventListener('DOMContentLoaded', async () => {
       option.textContent = yr;
       yearFilter.appendChild(option);
     });
+  }
+
+  function populateLecturerFilter() {
+    if (!lecturerFilter) return;
+    if (isPastQuestions || !lecturerCtx || !lecturerCtx.active) {
+      lecturerFilter.style.display = 'none';
+      return;
+    }
+    lecturerFilter.innerHTML = '<option value="all">All My Lecturers</option>';
+    lecturerCtx.selectedLecturers.forEach(l => {
+      const option = document.createElement('option');
+      option.value = l.id;
+      option.textContent = l.name;
+      lecturerFilter.appendChild(option);
+    });
+    lecturerFilter.disabled = lecturerCtx.selectedLecturers.length === 0;
+    lecturerFilter.style.display = '';
+  }
+
+  function renderLecturerEmptyState() {
+    const noneChosen = lecturerCtx.selectedIds.size === 0;
+    materialsGrid.innerHTML = `
+      <div class="empty-state" style="grid-column: 1 / -1;">
+        <p style="font-weight:600; margin-bottom:6px;">${noneChosen ? 'Choose your lecturers to see study resources' : 'No resources from your selected lecturers yet'}</p>
+        <p style="color:var(--text-light); margin:0 0 16px;">${noneChosen
+          ? 'Study resources are shown from the lecturers you select on your dashboard.'
+          : 'Check back soon, or change who you follow on your dashboard.'}</p>
+        <a href="dashboard.html#my-lecturers" class="btn btn-primary">${noneChosen ? 'Choose lecturers' : 'Manage my lecturers'}</a>
+      </div>`;
   }
 
   function getWordCount(str) {
@@ -1361,6 +1410,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const selectedSubject = subjectFilter ? subjectFilter.value : 'all';
     const selectedCategory = categoryFilter ? categoryFilter.value : 'all';
     const selectedYear = yearFilter ? yearFilter.value : 'all';
+    const selectedLecturer = lecturerFilter ? lecturerFilter.value : 'all';
     
     const filtered = allMaterials.filter(item => {
       // Filter by type
@@ -1404,11 +1454,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         matchesYear = (String(item.year || '').trim() === selectedYear);
       }
 
+      // Filter by lecturer
+      let matchesLecturer = true;
+      if (selectedLecturer !== 'all') {
+        matchesLecturer = Array.isArray(item._lecturerIds) && item._lecturerIds.includes(selectedLecturer);
+      }
+
       // Filter by search
       const textToSearch = `${item.title} ${item.subtopic} ${item.description} ${item.content} ${item.subject} ${item.category || ''} ${item.year || ''}`.toLowerCase();
       const matchesSearch = textToSearch.includes(query);
 
-      return matchesType && matchesSearch && matchesSubject && matchesCategory && matchesYear;
+      return matchesType && matchesSearch && matchesSubject && matchesCategory && matchesYear && matchesLecturer;
     });
 
     renderGrid(filtered);
@@ -1432,6 +1488,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   if (yearFilter) {
     yearFilter.addEventListener('change', applyFilters);
+  }
+  if (lecturerFilter) {
+    lecturerFilter.addEventListener('change', applyFilters);
   }
 
   // Init

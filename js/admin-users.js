@@ -38,22 +38,72 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (subEl) subEl.textContent = 'Viewing students enrolled in your assigned courses. Select any student to inspect their course-scoped academic profile.';
   }
 
+  const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   let allStudents = [];
   let allResults = [];
   let allEnrollments = [];
   let allSubjects = [];
   let currentDisplayStudents = [];
   let activeEnrollmentStudent = null;
+  let programmeRows = [];     // programmes created by admins
+  let programmeNames = [];
+  let lecturers = [];         // [{ id, name, active, courses: [{ subjectId, programme }] }]
+  let lecturersAvailable = false;
+  let studentFilters = null;
+  const PT = window.PrepTrackProgrammes;
+  const canManageProgrammes = Boolean(accessContext.isSuperAdmin ||
+    (accessContext.isAdmin && (window.hasAdminPermission ? window.hasAdminPermission('manage_students') : true)));
+
+  // ─── Lecturer directory for the filters ──────────────────────────────────────
+  // Only the super admin may read the assignment table. Other admins use the same
+  // safe lecturer list students choose from (names and course names only).
+  const loadLecturers = async () => {
+    if (isScopedLecturer) {
+      return [{
+        id: accessContext.user.id,
+        courses: (accessContext.assignedCourses || []).map(a => ({ subjectId: a.subject_id, programme: a.programme }))
+      }];
+    }
+    try {
+      if (accessContext.isSuperAdmin) {
+        const { data, error } = await window.supaDB.getLecturersWithAssignments();
+        if (error) throw error;
+        return (data || []).map(l => ({
+          id: l.user_id,
+          name: l.full_name || l.email,
+          active: l.is_active !== false,
+          courses: l.assignments.filter(a => a.is_active !== false)
+            .map(a => ({ subjectId: a.subject_id, programme: a.programme }))
+        }));
+      }
+      const { data, error } = await window.getSupabaseClient().rpc('list_selectable_lecturers');
+      if (error) throw error;
+      const nameKey = v => String(v || '').trim().toLowerCase();
+      return (data || []).map(l => ({
+        id: l.lecturer_user_id,
+        name: l.full_name,
+        active: true,
+        courses: allSubjects.filter(s => (l.courses || []).some(c => nameKey(c) === nameKey(s.name)))
+          .map(s => ({ subjectId: s.id }))
+      }));
+    } catch (e) {
+      console.warn('Lecturer filter unavailable:', e.message || e);
+      return null;
+    }
+  };
 
   // ─── Load Stats & Students ────────────────────────────────────────────────────
   const loadStudents = async () => {
     try {
-      const [studentsRes, resultsRes, enrollRes, subjRes] = await Promise.all([
+      const [studentsRes, resultsRes, enrollRes, subjRes, progRes] = await Promise.all([
         window.supaDB.getAllStudents(),
         window.supaDB.getAllExamResults(),
         window.supaDB.getStudentCourseEnrollments(),
-        window.supaDB.getSubjects()
+        window.supaDB.getSubjects(),
+        PT ? PT.load() : Promise.resolve({ rows: [], names: [] })
       ]);
+      programmeRows = progRes.rows;
+      programmeNames = progRes.names;
 
       if (studentsRes.error) { console.error(studentsRes.error); showError(); return; }
 
@@ -92,7 +142,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       allStudents = profiles;
-      populateAcademicFilters();
+      const directory = await loadLecturers();
+      lecturersAvailable = directory !== null;
+      lecturers = directory || [];
       applyFiltersAndRender();
     } catch (e) {
       console.error(e);
@@ -100,65 +152,64 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   };
 
+  const selected = id => document.getElementById(id)?.value || '';
+
+  // Refills a <select>, keeping the current choice only if it is still offered.
+  function fillSelect(select, placeholder, options) {
+    if (!select) return;
+    const current = select.value;
+    select.innerHTML = [{ value: '', label: placeholder }, ...options]
+      .map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+    select.value = options.some(o => String(o.value) === current) ? current : '';
+  }
+
+  // Lecturer -> Programme -> Course: each list depends on the choices before it.
   function populateAcademicFilters() {
-    const courseSel = document.getElementById('filterCourseSelect');
+    studentFilters = window.PrepTrackStudentFilters.create({
+      students: allStudents, enrollments: allEnrollments, subjects: allSubjects, lecturers, programmeNames
+    });
+
+    const lecturerSel = document.getElementById('filterLecturerSelect');
+    if (lecturerSel && !isScopedLecturer) {
+      lecturerSel.hidden = false;
+      lecturerSel.disabled = !lecturersAvailable;
+      fillSelect(lecturerSel, lecturersAvailable ? 'All Lecturers' : 'Lecturers unavailable',
+        [...lecturers].sort((a, b) => String(a.name).localeCompare(String(b.name)))
+          .map(l => ({ value: l.id, label: l.active ? l.name : `${l.name} (inactive)` })));
+    }
+    // A lecturer's own page is always narrowed to their own assignments.
+    const lecturerId = isScopedLecturer ? accessContext.user.id : selected('filterLecturerSelect');
+
     const progSel = document.getElementById('filterProgrammeSelect');
-    const yearSel = document.getElementById('filterYearSelect');
+    fillSelect(progSel, 'All Programmes',
+      studentFilters.programmeOptions(lecturerId).map(p => ({ value: p, label: p })));
 
-    if (courseSel) {
-      const availableSubjects = isScopedLecturer
-        ? allSubjects.filter(s => (accessContext.assignedSubjectIds || []).includes(s.id))
-        : allSubjects;
-      const cur = courseSel.value;
-      courseSel.innerHTML = '<option value="">All Courses</option>' +
-        availableSubjects.map(s => `<option value="${s.id}" data-name="${(s.name || '').toLowerCase()}">${s.name}</option>`).join('');
-      if (cur) courseSel.value = cur;
-    }
+    fillSelect(document.getElementById('filterCourseSelect'), 'All Courses',
+      studentFilters.courseOptions(lecturerId, selected('filterProgrammeSelect'))
+        .map(s => ({ value: s.id, label: s.name })));
 
-    if (progSel) {
-      const progs = Array.from(new Set([
-        ...allStudents.map(s => s.programme),
-        ...allEnrollments.map(e => e.programme)
-      ].filter(Boolean)));
-      const cur = progSel.value;
-      progSel.innerHTML = '<option value="">All Programmes</option>' + progs.map(p => `<option value="${p}">${p}</option>`).join('');
-      if (cur) progSel.value = cur;
-    }
-
-    if (yearSel) {
-      const years = Array.from(new Set([
-        ...allStudents.map(s => s.academic_year),
-        ...allEnrollments.map(e => e.academic_year),
-        '2025/2026'
-      ].filter(Boolean)));
-      const cur = yearSel.value;
-      yearSel.innerHTML = '<option value="">All Academic Years</option>' + years.map(y => `<option value="${y}">${y}</option>`).join('');
-      if (cur) yearSel.value = cur;
-    }
+    const years = Array.from(new Set([
+      ...allStudents.map(s => s.academic_year),
+      ...allEnrollments.map(e => e.academic_year),
+      '2025/2026'
+    ].filter(Boolean)));
+    fillSelect(document.getElementById('filterYearSelect'), 'All Academic Years',
+      years.map(y => ({ value: y, label: y })));
   }
 
   function getFilteredStudents() {
-    const courseVal = document.getElementById('filterCourseSelect')?.value || '';
-    const progVal = document.getElementById('filterProgrammeSelect')?.value || '';
-    const levelVal = document.getElementById('filterLevelSelect')?.value || '';
-    const yearVal = document.getElementById('filterYearSelect')?.value || '';
-    const searchQ = (document.getElementById('studentSearch')?.value || '').toLowerCase().trim();
-
-    const selectedSubjObj = allSubjects.find(s => s.id === courseVal);
-    const selectedCourseName = selectedSubjObj ? selectedSubjObj.name.trim().toLowerCase() : '';
+    const selection = {
+      lecturerId: isScopedLecturer ? '' : selected('filterLecturerSelect'),
+      programme: selected('filterProgrammeSelect'),
+      courseId: selected('filterCourseSelect')
+    };
+    const levelVal = selected('filterLevelSelect');
+    const yearVal = selected('filterYearSelect');
+    const searchQ = selected('studentSearch').toLowerCase().trim();
 
     return allStudents.filter(st => {
       const stEnrollments = allEnrollments.filter(e => e.user_id === st.id);
-
-      if (courseVal) {
-        const hasEnroll = stEnrollments.some(e => String(e.subject_id) === String(courseVal));
-        const legacyMatch = st.course && selectedCourseName && st.course.trim().toLowerCase() === selectedCourseName;
-        if (!hasEnroll && !legacyMatch) return false;
-      }
-      if (progVal) {
-        const match = st.programme === progVal || stEnrollments.some(e => e.programme === progVal);
-        if (!match) return false;
-      }
+      if (!studentFilters.matches(st, selection)) return false;
       if (levelVal) {
         const match = st.academic_level === levelVal || stEnrollments.some(e => e.academic_level === levelVal);
         if (!match) return false;
@@ -176,6 +227,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function applyFiltersAndRender() {
+    populateAcademicFilters(); // keeps the lists in step with edits to records
     const filtered = getFilteredStudents();
     const visibleIds = new Set(filtered.map(s => s.id));
     const filteredResults = allResults.filter(r => visibleIds.has(r.user_id));
@@ -192,9 +244,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderTable(filtered, filteredResults);
   }
 
-  ['filterCourseSelect', 'filterProgrammeSelect', 'filterLevelSelect', 'filterYearSelect'].forEach(id => {
+  const filterIds = ['filterLecturerSelect', 'filterProgrammeSelect', 'filterCourseSelect', 'filterLevelSelect', 'filterYearSelect'];
+  filterIds.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener('change', applyFiltersAndRender);
+  });
+  document.getElementById('clearFiltersBtn')?.addEventListener('click', () => {
+    [...filterIds, 'studentSearch'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    applyFiltersAndRender();
   });
 
   const showError = () => {
@@ -207,7 +267,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const tbody = document.getElementById('studentsTableBody');
 
     if (!students || students.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-light);">No students registered yet.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-light);">${allStudents.length ? 'No students match the current search or filters.' : 'No students registered yet.'}</td></tr>`;
       currentDisplayStudents = [];
       return;
     }
@@ -300,7 +360,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <button class="btn-icon" title="View Centralized Academic Profile" onclick="window.viewStudentResults('${student.id}', '${name.replace(/'/g, "\\'")}', '${email}')">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
-              ${(accessContext.isSuperAdmin || accessContext.isLecturer) ? `
+              ${accessContext.isLecturer ? `
                 <button class="btn-icon" title="Teaching Assistant settings" aria-label="Teaching Assistant settings" style="font-weight:800;font-size:12px;" onclick="window.openTaModal('${student.id}')">TA</button>
               ` : ''}
               ${!isScopedLecturer ? `
@@ -379,7 +439,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('enrollModalStudentInfo').textContent = `${student.full_name || 'Student'} (${student.email || ''})`;
     document.getElementById('metaIndexNumber').value = student.index_number || '';
-    document.getElementById('metaProgramme').value = student.programme || '';
+    if (PT) PT.fill(document.getElementById('metaProgramme'), programmeNames, { value: student.programme, placeholder: '—' });
+    else document.getElementById('metaProgramme').value = student.programme || '';
     document.getElementById('metaAcademicLevel').value = student.academic_level || '';
     document.getElementById('metaAcademicYear').value = student.academic_year || '2025/2026';
 
@@ -424,7 +485,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!activeEnrollmentStudent) return;
     const fields = {
       index_number: document.getElementById('metaIndexNumber').value.trim() || null,
-      programme: document.getElementById('metaProgramme').value.trim() || null,
+      programme: document.getElementById('metaProgramme').value || null,
       academic_level: document.getElementById('metaAcademicLevel').value || null,
       academic_year: document.getElementById('metaAcademicYear').value.trim() || '2025/2026'
     };
@@ -597,6 +658,118 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   };
   document.getElementById('printBtn')?.addEventListener('click', printStudentReport);
+
+  // ─── TA Management (super admin) ────────────────────────────────────────────
+  // Same permission as the database: only the super admin (or a course's own lecturer) can change TAs.
+  const taManageBtn = document.getElementById('taManageBtn');
+  if (taManageBtn && accessContext.isSuperAdmin && window.openTaManagement) {
+    taManageBtn.hidden = false;
+    taManageBtn.addEventListener('click', () => window.openTaManagement({
+      getData: () => ({ students: allStudents, enrollments: allEnrollments, subjects: allSubjects })
+    }));
+  }
+
+  // ─── Programmes (admins create and manage; students only choose) ────────────
+  const programmesModal = document.getElementById('programmesModal');
+  const programmeListEl = document.getElementById('programmeList');
+  const newProgrammeInput = document.getElementById('newProgrammeName');
+  const toast = (text, type) => window.showToast && window.showToast(text, type);
+
+  const renderProgrammeList = async () => {
+    const [{ rows, available }, usage] = await Promise.all([
+      PT.load(),
+      window.supaDB.getProgrammeUsage()
+    ]);
+    programmeRows = rows;
+    programmeNames = PT.unique(rows.map(r => r.name));
+    if (!available) {
+      programmeListEl.innerHTML = '<div class="empty-state">Programmes are not set up yet. Run database/programmes_migration.sql in Supabase.</div>';
+      return;
+    }
+    const counts = new Map((usage.data || []).map(u => [u.programme_id, Number(u.students) || 0]));
+    programmeListEl.innerHTML = rows.length ? rows.map(r => {
+      const n = counts.get(r.id) || 0;
+      return `
+        <div class="prog-row" data-id="${esc(r.id)}">
+          <div><strong>${esc(r.name)}</strong><small>${n} student${n === 1 ? '' : 's'}</small></div>
+          <div class="prog-actions">
+            <button type="button" class="btn btn-sm btn-outline" data-act="rename">Rename</button>
+            <button type="button" class="btn btn-sm btn-outline" data-act="delete" style="color:var(--danger);border-color:var(--danger);" ${n ? 'disabled title="Move these students to another programme first"' : ''}>Delete</button>
+          </div>
+        </div>`;
+    }).join('') : '<div class="empty-state">No programmes yet. Add the first one above.</div>';
+  };
+
+  // The filter lists follow the programme list.
+  const refreshProgrammes = async ({ reloadStudents = false } = {}) => {
+    await renderProgrammeList();
+    if (reloadStudents) await loadStudents(); else applyFiltersAndRender();
+  };
+
+  const programmesBtn = document.getElementById('programmesBtn');
+  if (programmesBtn && canManageProgrammes && PT) {
+    programmesBtn.hidden = false;
+    programmesBtn.addEventListener('click', async () => {
+      programmesModal.classList.add('active');
+      programmeListEl.innerHTML = '<div class="empty-state">Loading programmes...</div>';
+      await renderProgrammeList();
+      newProgrammeInput.focus();
+    });
+    const closeProgrammes = () => programmesModal.classList.remove('active');
+    document.getElementById('closeProgrammesModal').addEventListener('click', closeProgrammes);
+    programmesModal.addEventListener('click', e => { if (e.target === programmesModal) closeProgrammes(); });
+
+    const addProgramme = async () => {
+      const name = PT.clean(newProgrammeInput.value);
+      if (!name) return;
+      const addBtn = document.getElementById('addProgrammeBtn');
+      addBtn.disabled = true;
+      const { error } = await window.supaDB.addProgramme(name);
+      addBtn.disabled = false;
+      if (error) return toast(error.message, 'error');
+      newProgrammeInput.value = '';
+      toast(`Programme "${name}" added.`, 'success');
+      await refreshProgrammes();
+    };
+    document.getElementById('addProgrammeBtn').addEventListener('click', addProgramme);
+    newProgrammeInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addProgramme(); } });
+
+    programmeListEl.addEventListener('click', async e => {
+      const btn = e.target.closest('[data-act]');
+      const row = btn && btn.closest('.prog-row');
+      if (!btn || !row) return;
+      const id = row.dataset.id;
+      const current = programmeRows.find(r => r.id === id);
+      if (!current) return;
+
+      if (btn.dataset.act === 'rename') {
+        row.innerHTML = `
+          <input type="text" class="admin-input" maxlength="120" value="${esc(current.name)}" aria-label="Programme name">
+          <div class="prog-actions">
+            <button type="button" class="btn btn-sm btn-primary" data-act="save-rename">Save</button>
+            <button type="button" class="btn btn-sm btn-outline" data-act="cancel-rename">Cancel</button>
+          </div>`;
+        row.querySelector('input').focus();
+      } else if (btn.dataset.act === 'cancel-rename') {
+        renderProgrammeList();
+      } else if (btn.dataset.act === 'save-rename') {
+        const name = PT.clean(row.querySelector('input').value);
+        if (!name || name === current.name) return renderProgrammeList();
+        btn.disabled = true;
+        const { error } = await window.supaDB.renameProgramme(id, name);
+        if (error) { btn.disabled = false; return toast(error.message, 'error'); }
+        toast('Programme renamed. Students in it were updated.', 'success');
+        await refreshProgrammes({ reloadStudents: true });
+      } else if (btn.dataset.act === 'delete') {
+        if (!confirm(`Delete the programme "${current.name}"?`)) return;
+        btn.disabled = true;
+        const { error } = await window.supaDB.deleteProgramme(id);
+        if (error) { btn.disabled = false; return toast(error.message, 'error'); }
+        toast('Programme deleted.', 'success');
+        await refreshProgrammes();
+      }
+    });
+  }
 
   // Init
   loadStudents();

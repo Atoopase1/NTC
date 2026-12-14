@@ -852,7 +852,7 @@
               <div class="info-row">
                 <label class="info-label" for="profileProgramme">Programme</label>
                 <span class="info-value info-view" id="_infoProgramme">—</span>
-                <div class="info-edit"><input class="form-input" type="text" id="profileProgramme" name="programme" placeholder="e.g. BSc. Computer Engineering" maxlength="120" autocomplete="off"></div>
+                <div class="info-edit"><select class="form-input" id="profileProgramme" name="programme"><option value="">Select programme</option></select></div>
               </div>
               <div class="info-row">
                 <label class="info-label" for="profileLevel">Level in Programme</label>
@@ -1047,7 +1047,8 @@
   <script src="../js/app.js?v=9"></script>
   <script src="../js/auth.js?v=12"></script>
   <script src="../js/academic-profile.js?v=1"></script>
-  <script src="../js/profile.js?v=10"></script>
+  <script src="../js/programmes.js?v=1"></script>
+  <script src="../js/profile.js?v=11"></script>
 
   <!-- Profile page UI glue: change-password slide-in panel.
        Editing "My Details" is handled in js/profile.js (in-place edit / save). -->
