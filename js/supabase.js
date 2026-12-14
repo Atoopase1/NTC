@@ -383,12 +383,10 @@ async function getProfile(userId) {
     if (error) throw error;
     if (!data) throw new Error('Profile not found');
     
-    // We know dob, school, and phone are failing to persist properly on the backend.
-    // So we explicitly override the backend's response with our local cache for these specific fields if they exist locally.
+    // Fill any detail the database has no value for from the on-device copy.
+    // That copy is only used until database/profile_details_migration.sql has been run.
     const localData = JSON.parse(localStorage.getItem(`user_${userId}_profile`) || '{}');
-    if (localData.dob) data.dob = localData.dob;
-    if (localData.school) data.school = localData.school;
-    if (localData.phone) data.phone = localData.phone;
+    Object.keys(localData).forEach(k => { if (!data[k] && localData[k]) data[k] = localData[k]; });
     
     return data;
   } catch (error) {
@@ -404,24 +402,24 @@ async function getProfile(userId) {
  */
 async function updateProfile(userId, fields) {
   try {
-    // Filter out fields that don't exist in the profiles schema or have issues saving
-    const safeFields = { ...fields };
-    const { dob, school, phone } = safeFields;
-    delete safeFields.dob;
-    delete safeFields.school;
-    delete safeFields.phone;
+    // Details added to the profile page. If the database does not have these columns yet,
+    // they are kept on this device instead of failing the whole save.
+    const DETAIL_KEYS = ['dob', 'school', 'phone', 'index_number', 'title', 'surname', 'other_names',
+      'gender', 'marital_status', 'country', 'address', 'region'];
 
-    const { error } = await supabaseClient
-      .from('profiles')
-      .upsert({ id: userId, ...safeFields });
-      
+    let { error } = await supabaseClient.from('profiles').upsert({ id: userId, ...fields });
+
+    if (error && /column|schema cache|PGRST204/i.test(`${error.code || ''} ${error.message || ''}`)) {
+      const core = { ...fields };
+      DETAIL_KEYS.forEach(k => delete core[k]);
+      ({ error } = await supabaseClient.from('profiles').upsert({ id: userId, ...core }));
+      if (!error) console.warn('Profile details saved on this device only. Run database/profile_details_migration.sql in Supabase.');
+    }
     if (error) throw error;
-    
-    // Persist dob, school, and phone locally
+
+    // Keep a copy on this device as well.
     const localData = JSON.parse(localStorage.getItem(`user_${userId}_profile`) || '{}');
-    if (dob !== undefined) localData.dob = dob;
-    if (school !== undefined) localData.school = school;
-    if (phone !== undefined) localData.phone = phone;
+    DETAIL_KEYS.forEach(k => { if (fields[k] !== undefined) localData[k] = fields[k]; });
     localStorage.setItem(`user_${userId}_profile`, JSON.stringify(localData));
 
     return { error: null };

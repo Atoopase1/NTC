@@ -145,171 +145,68 @@ document.addEventListener('DOMContentLoaded', () => {
   // Print functionality
   const printBtn = document.getElementById('printResultBtn');
   if (printBtn) {
-    printBtn.addEventListener('click', async () => {
-      const originalText = printBtn.innerHTML;
-      printBtn.innerHTML = '<span class="spinner spinner-sm" style="display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-bottom-color:transparent;border-radius:50%;margin-right:8px;animation:spin 1s linear infinite;"></span> Preparing...';
-      printBtn.disabled = true;
+    let fullName = 'Student';
+    let indexNumber = '';
 
-      // Get student name
-      let fullName = 'Student';
-      try {
-        const fetchUser = async () => {
-          if (window.supaAuth && window.supaAuth.getCurrentUser) {
-            const user = await window.supaAuth.getCurrentUser();
-            if (user) {
-              if (user.user_metadata?.full_name) fullName = user.user_metadata.full_name;
-              else if (user.user_metadata?.name) fullName = user.user_metadata.name;
-              else if (user.email) fullName = user.email.split('@')[0];
-              
-              // Try to fetch from profiles table just in case
-              if (window.supaDB && window.supaDB.getProfile) {
-                const profile = await window.supaDB.getProfile(user.id);
-                if (profile && profile.full_name) fullName = profile.full_name;
-              }
-            }
-          }
-        };
+    const fetchName = async () => {
+      if (!window.supaAuth?.getCurrentUser) return;
+      const user = await window.supaAuth.getCurrentUser();
+      if (!user) return;
+      fullName = user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || fullName;
+      indexNumber = String(user.user_metadata?.index_number || '').trim();
+      const profile = await window.supaDB?.getProfile?.(user.id);
+      if (profile?.full_name) fullName = profile.full_name;
+      if (profile?.index_number) indexNumber = String(profile.index_number).trim();
+    };
 
-        // Race condition: wait max 2 seconds for user fetch
-        await Promise.race([
-          fetchUser(),
-          new Promise(resolve => setTimeout(resolve, 2000))
-        ]);
-      } catch (e) {
-        console.error('Failed to fetch user name for certificate:', e);
-      }
+    // Look the name up now, so that tapping Print can open the dialog immediately.
+    const originalText = printBtn.innerHTML;
+    printBtn.disabled = true;
+    printBtn.textContent = 'Preparing report...';
+    Promise.race([
+      fetchName(),
+      new Promise(resolve => setTimeout(resolve, 3000))
+    ])
+      .catch(e => console.error('Failed to fetch user name for certificate:', e))
+      .finally(() => {
+        printBtn.innerHTML = originalText;
+        printBtn.disabled = false;
+      });
 
-      printBtn.innerHTML = originalText;
-      printBtn.disabled = false;
-
+    printBtn.addEventListener('click', () => {
       const resultStr = sessionStorage.getItem('preptrack_current_result') || sessionStorage.getItem('ntc_current_result');
       if (!resultStr) return;
-      
+
       const result = JSON.parse(resultStr);
       const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
       const isPass = result.percentage >= 50;
       const grade = getGrade(result.percentage);
+      const esc = window.escapePrintHtml;
 
-      const printWindow = window.open('', '_blank', 'width=1000,height=700');
-      printWindow.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="UTF-8">
-          <title>Certificate - ${fullName}</title>
-          <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-          <style>
-            * { margin: 0; padding: 0; box-sizing: border-box; }
-            body {
-              font-family: 'Inter', Arial, sans-serif;
-              background: white;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              min-height: 100vh;
-              padding: 20px;
-            }
-            .cert-card {
-              width: 100%;
-              max-width: 900px;
-              border: 14px solid #00BDFD;
-              padding: 18px;
-              background: #fdfdfd;
-            }
-            .cert-inner {
-              border: 3px solid #f43f5e;
-              padding: 50px 60px;
-              background: radial-gradient(ellipse at center, #ffffff 0%, #fdf2f8 100%);
-              text-align: center;
-              position: relative;
-            }
-            .cert-title {
-              font-size: 42px;
-              font-weight: 800;
-              color: #1e1b4b;
-              text-transform: uppercase;
-              letter-spacing: 4px;
-              margin-bottom: 8px;
-            }
-            .cert-subtitle {
-              font-size: 17px;
-              color: #00BDFD;
-              font-style: italic;
-              margin-bottom: 36px;
-            }
-            .cert-text { font-size: 17px; color: #4b5563; margin-bottom: 10px; }
-            .cert-name {
-              font-size: 52px;
-              font-weight: 700;
-              color: #f43f5e;
-              font-family: Georgia, serif;
-              border-bottom: 2px solid #e5e7eb;
-              padding-bottom: 10px;
-              margin-bottom: 26px;
-              display: inline-block;
-              min-width: 55%;
-            }
-            .cert-details {
-              display: flex;
-              justify-content: center;
-              gap: 60px;
-              margin: 30px 0;
-            }
-            .cert-detail-box { text-align: center; }
-            .cert-detail-value { font-size: 28px; font-weight: 800; color: #1e1b4b; }
-            .cert-detail-label { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; }
-            .cert-footer {
-              display: flex;
-              justify-content: space-between;
-              margin-top: 50px;
-              padding: 0 40px;
-            }
-            .cert-signature { text-align: center; }
-            .cert-line {
-              width: 220px;
-              height: 44px;
-              border-bottom: 1px solid #1e1b4b;
-              display: flex;
-              align-items: flex-end;
-              justify-content: center;
-              margin-bottom: 5px;
-            }
-            .cert-badge {
-              position: absolute;
-              bottom: -20px;
-              left: 50%;
-              transform: translateX(-50%);
-              width: 90px;
-              height: 90px;
-              background: ${isPass ? '#f43f5e' : '#6b7280'};
-              border-radius: 50%;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              color: white;
-              font-weight: 800;
-              font-size: 11px;
-              text-align: center;
-              line-height: 1.3;
-              border: 4px dashed white;
-              box-shadow: 0 0 0 4px ${isPass ? '#f43f5e' : '#6b7280'};
-            }
-            @media print {
-              body { padding: 0; min-height: unset; }
-              .cert-card { border-width: 14px; }
-              @page { size: A4 landscape; margin: 0.5cm; }
-            }
-          </style>
-        </head>
-        <body>
+      window.printReport({
+        title: `Certificate - ${fullName}`,
+        pdf: () => window.reportPdf.certificate({
+          name: fullName,
+          indexNumber,
+          subject: result.subject || 'PrepTrack Mock Exam',
+          percentage: result.percentage,
+          grade,
+          score: result.score,
+          total: result.total,
+          date,
+          isPass
+        }),
+        page: 'size: A4 landscape; margin: 8mm;',
+        html: `
           <div class="cert-card">
             <div class="cert-inner">
               <div class="cert-title">Certificate of Achievement</div>
               <div class="cert-subtitle">PrepTrack Exam Preparation Platform</div>
               <div class="cert-text">This is to certify that</div>
-              <div class="cert-name">${fullName}</div>
+              <div class="cert-name">${esc(fullName)}</div>
+              ${indexNumber ? `<div class="cert-index">Index Number: <strong>${esc(indexNumber)}</strong></div>` : ''}
               <div class="cert-text">has successfully completed the examination for</div>
-              <div style="font-size:22px;font-weight:700;color:#1e1b4b;margin:12px 0 20px;">${result.subject || 'PrepTrack Mock Exam'}</div>
+              <div style="font-size:22px;font-weight:700;color:#1e1b4b;margin:12px 0 20px;">${esc(result.subject || 'PrepTrack Mock Exam')}</div>
               <div class="cert-details">
                 <div class="cert-detail-box">
                   <div class="cert-detail-value">${result.percentage}%</div>
@@ -337,15 +234,103 @@ document.addEventListener('DOMContentLoaded', () => {
               <div class="cert-badge">${isPass ? 'EXCELLENCE<br>AWARD' : 'PARTICIPATION<br>AWARD'}</div>
             </div>
           </div>
-        </body>
-        </html>
-      `);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
-        printWindow.print();
-        printWindow.close();
-      }, 500);
+        `,
+        css: `
+            :where(#printRoot) * { margin: 0; padding: 0; box-sizing: border-box; }
+            #printRoot .cert-card {
+              width: 100%;
+              max-width: 900px;
+              border: 10px solid #00BDFD;
+              padding: 10px;
+              margin: 0 auto;
+              break-inside: avoid;
+              background: #fdfdfd;
+            }
+            #printRoot .cert-inner {
+              border: 3px solid #f43f5e;
+              padding: 28px 24px 56px;
+              background: radial-gradient(ellipse at center, #ffffff 0%, #fdf2f8 100%);
+              text-align: center;
+              position: relative;
+            }
+            #printRoot .cert-title {
+              font-size: 32px;
+              font-weight: 800;
+              color: #1e1b4b;
+              text-transform: uppercase;
+              letter-spacing: 2px;
+              margin-bottom: 8px;
+            }
+            #printRoot .cert-subtitle {
+              font-size: 17px;
+              color: #00BDFD;
+              font-style: italic;
+              margin-bottom: 20px;
+            }
+            #printRoot .cert-text { font-size: 17px; color: #4b5563; margin-bottom: 10px; }
+            #printRoot .cert-name {
+              font-size: 36px;
+              max-width: 100%;
+              overflow-wrap: anywhere;
+              font-weight: 700;
+              color: #f43f5e;
+              font-family: Georgia, serif;
+              border-bottom: 2px solid #e5e7eb;
+              padding-bottom: 10px;
+              margin-bottom: 16px;
+              display: inline-block;
+              min-width: 55%;
+            }
+            #printRoot .cert-index { font-size: 16px; color: #374151; margin: -6px 0 14px; letter-spacing: 0.5px; }
+            #printRoot .cert-index strong { color: #1e1b4b; }
+            #printRoot .cert-details {
+              display: flex;
+              justify-content: center;
+              gap: 48px;
+              margin: 20px 0;
+            }
+            #printRoot .cert-detail-box { text-align: center; }
+            #printRoot .cert-detail-value { font-size: 28px; font-weight: 800; color: #1e1b4b; }
+            #printRoot .cert-detail-label { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; }
+            #printRoot .cert-footer {
+              display: flex;
+              justify-content: space-between;
+              margin-top: 28px;
+              gap: 24px;
+              padding: 0 20px;
+            }
+            #printRoot .cert-signature { text-align: center; }
+            #printRoot .cert-line {
+              width: 200px;
+              height: 44px;
+              border-bottom: 1px solid #1e1b4b;
+              display: flex;
+              align-items: flex-end;
+              justify-content: center;
+              margin-bottom: 5px;
+            }
+            #printRoot .cert-badge {
+              position: absolute;
+              bottom: 8px;
+              left: 50%;
+              transform: translateX(-50%);
+              width: 76px;
+              height: 76px;
+              background: ${isPass ? '#f43f5e' : '#6b7280'};
+              border-radius: 50%;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              color: white;
+              font-weight: 800;
+              font-size: 11px;
+              text-align: center;
+              line-height: 1.3;
+              border: 4px dashed white;
+              box-shadow: 0 0 0 4px ${isPass ? '#f43f5e' : '#6b7280'};
+            }
+        `
+      });
     });
   }
 });

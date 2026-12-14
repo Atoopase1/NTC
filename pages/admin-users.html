@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css?v=32">
+  <link rel="stylesheet" href="../css/style.css?v=33">
   <link rel="stylesheet" href="../css/dashboard.css?v=12">
   <link rel="stylesheet" href="../css/responsive.css">
   <link rel="stylesheet" href="../css/admin.css?v=26">
@@ -20,7 +20,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PrepTrack">
-  <link rel="apple-touch-icon" href="../icons/LOGO.PNG">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <style>
     @media (min-width: 768px) {
       #sidebar.admin-sidebar { transform: translateX(0) !important; z-index: 10 !important; }
@@ -110,6 +110,7 @@
       background: rgba(0, 189, 253,0.1); color: #0095D6; border-color: rgba(0, 189, 253,0.2);
     }
   </style>
+  <script src="/js/install.js?v=1"></script>
 </head>
 <body>
 
@@ -222,7 +223,7 @@
             <option value="score_asc">Sort by Score (Lowest First)</option>
             <option value="recent">Sort by Joined Date (Recent First)</option>
           </select>
-          <button id="printBtn" class="btn btn-outline" style="min-height:42px;display:flex;align-items:center;gap:6px;" onclick="window.prepareDetailedPrint()">
+          <button id="printBtn" class="btn btn-outline" style="min-height:42px;display:flex;align-items:center;gap:6px;" type="button">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
             Print
           </button>
@@ -388,14 +389,16 @@
     </div>
   </div>
 
-  <div id="detailedPrintArea" style="display:none; padding: 20px; background: white;"></div>
 
   <script src="../js/supabase.js"></script>
   <script src="../js/supabase-attendance.js"></script>
-  <script src="../js/app.js?v=8"></script>
+  <script src="../js/app.js?v=9"></script>
   <script src="../js/dashboard.js"></script>
   <script src="../js/academic-profile.js?v=1"></script>
-  <script src="../js/admin-users.js?v=2"></script>
+  <script src="../js/report-pdf.js?v=2"></script>
+  <script src="../js/print-report.js?v=2"></script>
+  <script src="../js/ta-manage.js?v=1"></script>
+  <script src="../js/admin-users.js?v=5"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css?v=32">
+  <link rel="stylesheet" href="../css/style.css?v=33">
   <link rel="stylesheet" href="../css/dashboard.css?v=12">
   <link rel="stylesheet" href="../css/responsive.css">
   <link rel="stylesheet" href="../css/admin.css?v=26">
@@ -20,7 +20,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PrepTrack">
-  <link rel="apple-touch-icon" href="../icons/LOGO.PNG">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <style>
     @media (min-width: 768px) {
       #sidebar.admin-sidebar { transform: translateX(0) !important; z-index: 10 !important; }
@@ -110,6 +110,7 @@
       background: rgba(0, 189, 253,0.1); color: #0095D6; border-color: rgba(0, 189, 253,0.2);
     }
   </style>
+  <script src="/js/install.js?v=1"></script>
 </head>
 <body>
 
@@ -213,72 +214,20 @@
 
       <!-- TAB 1: LECTURERS & COURSE ASSIGNMENTS -->
       <section id="tabPanelLecturers">
-        <!-- Create / Associate Lecturer Card -->
+        <!-- Make Lecturer Card: promote a registered student, nothing else to fill in -->
         <div class="admin-card reveal delay-1" style="margin-bottom:var(--space-lg); padding:var(--space-lg);">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:var(--space-md);">
-            <div>
-              <h2 style="font-size:var(--text-lg); font-weight:700; margin-bottom:4px;">Create Lecturer Account or Associate Existing User</h2>
-              <p style="color:var(--text-light); font-size:var(--text-sm);">Lecturers sign in via existing PrepTrack authentication and only access their assigned courses and enrolled students.</p>
-            </div>
-            <div style="display:flex; gap:8px;">
-              <button type="button" class="btn btn-sm btn-primary" id="modeCreateLecturerBtn">New Lecturer Account</button>
-              <button type="button" class="btn btn-sm btn-outline" id="modeLinkLecturerBtn">Link Existing Profile</button>
-            </div>
-          </div>
+          <h2 style="font-size:var(--text-lg); font-weight:700; margin-bottom:4px;">Make a Lecturer</h2>
+          <p style="color:var(--text-light); font-size:var(--text-sm); margin-bottom:var(--space-md);">The person registers like any student. Search for them here and tap <strong>Make Lecturer</strong>. Then assign their courses below.</p>
+          <input type="search" id="lecturerCandidateSearch" class="admin-input" placeholder="Search by name, email or index number..." autocomplete="off" style="width:100%; max-width:540px;">
+          <div id="lecturerCandidates" style="margin-top:12px; display:flex; flex-direction:column; gap:8px; max-width:540px;"></div>
+        </div>
 
-          <form id="createLecturerForm" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
-            <div>
-              <label class="admin-label">Staff ID *</label>
-              <input type="text" id="lecStaffId" class="admin-input" placeholder="e.g. LEC-104" required>
-            </div>
-            <div>
-              <label class="admin-label">Full Name *</label>
-              <input type="text" id="lecFullName" class="admin-input" placeholder="e.g. Dr. Kwame Mensah" required>
-            </div>
-            <div>
-              <label class="admin-label">Email Address *</label>
-              <input type="email" id="lecEmail" class="admin-input" placeholder="lecturer@university.edu" required>
-            </div>
-            <div>
-              <label class="admin-label">Initial Password *</label>
-              <input type="password" id="lecPassword" class="admin-input" placeholder="Min 6 characters" minlength="6" required>
-            </div>
-            <div>
-              <label class="admin-label">Phone / Contact</label>
-              <input type="text" id="lecPhone" class="admin-input" placeholder="+233 24 000 0000">
-            </div>
-            <div>
-              <label class="admin-label">Department</label>
-              <input type="text" id="lecDepartment" class="admin-input" placeholder="e.g. Electrical &amp; Computer Eng.">
-            </div>
-            <div>
-              <label class="admin-label">Academic Title</label>
-              <input type="text" id="lecTitle" class="admin-input" value="Lecturer" placeholder="Senior Lecturer / Dr.">
-            </div>
-            <div style="display:flex; align-items:flex-end;">
-              <button type="submit" class="btn btn-primary" id="createLecturerSubmitBtn" style="width:100%; height:42px;">Create Lecturer Account</button>
-            </div>
-          </form>
-
-          <div id="linkLecturerPanel" style="display:none; margin-top:8px;">
-            <div style="display:flex; gap:10px; max-width:540px; margin-bottom:12px;">
-              <input type="text" id="linkProfileSearchInput" class="admin-input" placeholder="Search existing user by email or name..." style="flex:1;">
-              <button type="button" class="btn btn-primary" id="linkProfileSearchBtn">Search</button>
-            </div>
-            <div id="linkProfileFoundBox" style="display:none; border:1px solid var(--border); border-radius:var(--radius-md); padding:14px; background:var(--bg);">
-              <div style="font-weight:700;" id="linkFoundName"></div>
-              <div style="font-size:12px; color:var(--text-light); margin-bottom:10px;" id="linkFoundEmail"></div>
-              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
-                <input type="text" id="linkStaffId" class="admin-input" placeholder="Staff ID * (e.g. LEC-108)">
-                <input type="text" id="linkPhone" class="admin-input" placeholder="Phone">
-                <input type="text" id="linkDept" class="admin-input" placeholder="Department">
-                <input type="text" id="linkTitle" class="admin-input" value="Lecturer" placeholder="Title">
-              </div>
-              <div style="margin-top:10px; display:flex; justify-content:flex-end;">
-                <button type="button" class="btn btn-primary" id="confirmLinkLecturerBtn">Associate &amp; Set Role to Lecturer</button>
-              </div>
-            </div>
-          </div>
+        <!-- Teaching Assistants: promote a TA straight to lecturer -->
+        <div class="admin-card reveal delay-1" style="margin-bottom:var(--space-lg); padding:var(--space-lg);">
+          <h2 style="font-size:var(--text-lg); font-weight:700; margin-bottom:4px;">Teaching Assistants</h2>
+          <p style="color:var(--text-light); font-size:var(--text-sm); margin-bottom:var(--space-md);">Students that lecturers have made TAs. Tap <strong>Promote to Lecturer</strong> to make a TA a lecturer. Their TA access is removed when they are promoted, then you can assign their courses below.</p>
+          <div id="taLoading" style="font-size:13px; color:var(--text-light);">Loading TAs...</div>
+          <div id="taList" style="display:flex; flex-direction:column; gap:8px; max-width:720px;"></div>
         </div>
 
         <!-- Lecturer Directory -->
@@ -310,7 +259,7 @@
             <div class="loading-spinner" id="lecturersLoading"></div>
             <div class="empty-state" id="lecturersEmpty" style="display:none; padding:var(--space-xl) 0;">
               <h3>No lecturers registered yet</h3>
-              <p style="color:var(--text-light); font-size:var(--text-sm);">Use the form above to create or link a lecturer account.</p>
+              <p style="color:var(--text-light); font-size:var(--text-sm);">Search for a student above and tap Make Lecturer.</p>
             </div>
           </div>
         </div>
@@ -612,9 +561,9 @@
   </div>
   
   <script src="../js/supabase.js"></script>
-  <script src="../js/app.js?v=8"></script>
+  <script src="../js/app.js?v=9"></script>
   <script src="../js/dashboard.js"></script>
-  <script src="../js/admin-admins.js"></script>
+  <script src="../js/admin-admins.js?v=3"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

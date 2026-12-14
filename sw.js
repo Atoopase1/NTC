@@ -3,7 +3,7 @@
 // Caches assets for offline use
 // ============================================
 
-const CACHE_NAME = 'preptrack-v74';
+const CACHE_NAME = 'preptrack-v82';
 
 // Core assets to cache on install
 const PRECACHE_ASSETS = [
@@ -20,14 +20,14 @@ const PRECACHE_ASSETS = [
   '/pages/courses.html',
   '/pages/attendance.html',
   '/pages/campus-tour.html',
-  '/css/style.css?v=32',
+  '/css/style.css?v=33',
   '/css/dashboard.css?v=12',
   '/css/responsive.css',
   '/css/footer.css?v=6',
   '/css/courses.css',
   '/css/attendance.css',
   '/css/materials.css?v=11',
-  '/js/app.js?v=8',
+  '/js/app.js?v=9',
   '/js/auth.js?v=12',
   '/js/document-utils.js?v=1',
   '/js/document-reader.js?v=1',
@@ -36,8 +36,10 @@ const PRECACHE_ASSETS = [
   '/js/supabase.js?v=6',
   '/js/supabase-attendance.js?v=2',
   '/js/exam.js',
-  '/js/results.js',
-  '/js/profile.js?v=7',
+  '/js/report-pdf.js?v=2',
+  '/js/print-report.js?v=2',
+  '/js/results.js?v=3',
+  '/js/profile.js?v=10',
   '/js/dashboard.js',
   '/js/courses.js',
   '/js/attendance.js?v=2',
@@ -46,7 +48,12 @@ const PRECACHE_ASSETS = [
   '/assets/gm.jpeg',
   '/assets/technoidfix.jpeg',
   '/icons/LOGO.PNG',
-  '/manifest.json'
+  '/manifest.json',
+  '/pages/ta.html',
+  '/js/ta.js?v=1',
+  '/js/ta-link.js?v=1',
+  '/js/install.js?v=1',
+  '/icons/icon-192.png'
 ];
 
 // --- Install: Pre-cache all core assets ---

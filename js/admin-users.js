@@ -76,6 +76,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         );
       }
 
+      // Some students only ever typed their index number when signing attendance.
+      const missing = profiles.filter(p => !p.index_number).map(p => p.id);
+      if (missing.length) {
+        const { data } = await window.getSupabaseClient()
+          .from('attendance_submissions')
+          .select('user_id, index_number')
+          .in('user_id', missing)
+          .order('submitted_at', { ascending: false });
+        const found = new Map();
+        (data || []).forEach(r => {
+          if (r.index_number && r.index_number !== 'N/A' && !found.has(r.user_id)) found.set(r.user_id, r.index_number);
+        });
+        profiles = profiles.map(p => p.index_number ? p : { ...p, index_number: found.get(p.id) || '' });
+      }
+
       allStudents = profiles;
       populateAcademicFilters();
       applyFiltersAndRender();
@@ -193,6 +208,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (!students || students.length === 0) {
       tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-light);">No students registered yet.</td></tr>';
+      currentDisplayStudents = [];
       return;
     }
 
@@ -284,6 +300,9 @@ document.addEventListener('DOMContentLoaded', async () => {
               <button class="btn-icon" title="View Centralized Academic Profile" onclick="window.viewStudentResults('${student.id}', '${name.replace(/'/g, "\\'")}', '${email}')">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
+              ${(accessContext.isSuperAdmin || accessContext.isLecturer) ? `
+                <button class="btn-icon" title="Teaching Assistant settings" aria-label="Teaching Assistant settings" style="font-weight:800;font-size:12px;" onclick="window.openTaModal('${student.id}')">TA</button>
+              ` : ''}
               ${!isScopedLecturer ? `
                 <button class="btn-icon" title="Course Enrollments &amp; Academic Details" onclick="window.openEnrollmentModal('${student.id}')">
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
@@ -301,6 +320,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     tbody.innerHTML = html;
+  };
+
+  // Courses this user teaches that the student is enrolled in.
+  window.openTaModal = (studentId) => {
+    const student = allStudents.find(s => s.id === studentId);
+    if (!student) return;
+    const enrolled = new Set(allEnrollments.filter(e => e.user_id === studentId).map(e => String(e.subject_id)));
+    const assigned = new Set((accessContext.assignedSubjectIds || []).map(String));
+    const legacy = String(student.course || '').trim().toLowerCase();
+    const courses = allSubjects.filter(s =>
+      (accessContext.isSuperAdmin || assigned.has(String(s.id))) &&
+      (enrolled.has(String(s.id)) || (legacy && s.name.trim().toLowerCase() === legacy)));
+    window.showTaDialog(student, courses);
   };
 
   // ─── Search & Sort ────────────────────────────────────────────────────────────
@@ -507,92 +539,64 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   // ─── Print Logic ────────────────────────────────────────────────────────
-  document.getElementById('printBtn')?.addEventListener('click', () => {
-    window.prepareDetailedPrint();
-  });
+  // currentDisplayStudents already reflects the search, filters and sort order.
+  const printStudentReport = () => {
+    const esc = window.escapePrintHtml;
+    const rows = []; // shared by the printed table and the PDF
 
-  // ─── Prepare Detailed Print ───────────────────────────────────────────────────
-  window.prepareDetailedPrint = () => {
-    // We filter students that are currently visible
-    const q = (document.getElementById('studentSearch')?.value || '').toLowerCase().trim();
-    const filteredStudents = currentDisplayStudents.filter(student => {
-      const n = (student.full_name || 'Unknown').toLowerCase();
-      const e = (student.email || '').toLowerCase();
-      return (!q || n.includes(q) || e.includes(q));
+    currentDisplayStudents.forEach(student => {
+      const name = student.full_name || student.email || 'Unknown';
+      const index = student.index_number || 'N/A';
+      const results = [...(student.userResults || [])]
+        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+      if (results.length === 0) {
+        rows.push([name, index, 'No exams taken']);
+        return;
+      }
+      results.forEach(r => {
+        rows.push([name, index, `${parseFloat(r.percentage).toFixed(1)}% (${r.score}/${r.total})`, r.time_used || 'N/A']);
+      });
     });
 
-    let tableRows = '';
+    if (rows.length === 0) rows.push(['No students found.']);
 
-    if (filteredStudents.length === 0) {
-      tableRows = '<tr><td colspan="3" style="text-align:center;font-style:italic;">No students found.</td></tr>';
-    } else {
-      filteredStudents.forEach(student => {
-        const name = student.full_name || student.email || 'Unknown';
-        const results = student.userResults || [];
+    // A short row stretches its last cell across the remaining columns.
+    const tableRows = rows.map(row => `<tr>${row.map((cell, i) =>
+      `<td${i === row.length - 1 && row.length < 4 ? ` colspan="${5 - row.length}"` : ''}>${esc(cell)}</td>`
+    ).join('')}</tr>`).join('');
 
-        if (results.length === 0) {
-          tableRows += `
-            <tr>
-              <td>${name}</td>
-              <td colspan="2" style="font-style:italic;color:#555;">No exams taken</td>
-            </tr>`;
-        } else {
-          const sortedResults = [...results].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-          sortedResults.forEach(r => {
-            tableRows += `
-              <tr>
-                <td>${name}</td>
-                <td>${parseFloat(r.percentage).toFixed(1)}% (${r.score}/${r.total})</td>
-                <td>${r.time_used || 'N/A'}</td>
-              </tr>`;
-          });
-        }
-      });
-    }
+    const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
-    const printWindow = window.open('', '_blank', 'width=800,height=600');
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <title>Student Results Report</title>
-        <style>
-          body { font-family: Arial, sans-serif; margin: 30px; background: white; color: black; }
-          h1 { text-align: center; font-size: 22px; margin-bottom: 20px; }
-          table { width: 100%; border-collapse: collapse; font-size: 14px; }
-          th, td { border: 1px solid #000; padding: 8px 12px; text-align: left; }
-          th { background: #f0f0f0; font-weight: bold; }
-          tr:nth-child(even) { background: #fafafa; }
-          @media print {
-            body { margin: 15px; }
-          }
-        </style>
-      </head>
-      <body>
+    window.printReport({
+      title: 'Student Results Report',
+      pdf: () => window.reportPdf.table({
+        title: 'Student Results Report',
+        subtitle: `Generated ${date}. Students listed: ${currentDisplayStudents.length}.`,
+        headings: ['Student Name', 'Index Number', 'Score', 'Time Used'],
+        rows
+      }),
+      html: `
         <h1>Student Results Report</h1>
+        <p>Generated ${date}. Students listed: ${currentDisplayStudents.length}.</p>
         <table>
-          <thead>
-            <tr>
-              <th>Student Name</th>
-              <th>Score</th>
-              <th>Time Used</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRows}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 300);
+          <thead><tr><th>Student Name</th><th>Index Number</th><th>Score</th><th>Time Used</th></tr></thead>
+          <tbody>${tableRows}</tbody>
+        </table>`,
+      css: `
+        #printRoot h1 { font-size: 18pt; text-align: center; margin: 0 0 4pt; color: #000; }
+        #printRoot p { font-size: 10pt; text-align: center; margin: 0 0 12pt; color: #333; }
+        #printRoot table { width: calc(100% - 2px); margin: 0 auto; table-layout: fixed; border-collapse: collapse; font-size: 11pt; }
+        #printRoot th, #printRoot td { border: 1px solid #000; padding: 5pt 7pt; text-align: left; vertical-align: top; overflow-wrap: anywhere; color: #000; }
+        #printRoot th { background: #eee; font-weight: 700; }
+        #printRoot th:nth-child(1) { width: 36%; }
+        #printRoot th:nth-child(2) { width: 24%; }
+        #printRoot th:nth-child(3) { width: 24%; }
+        #printRoot thead { display: table-header-group; }
+        #printRoot tr { break-inside: avoid; }`
+    });
   };
+  document.getElementById('printBtn')?.addEventListener('click', printStudentReport);
 
   // Init
   loadStudents();

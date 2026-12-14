@@ -63,7 +63,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let allLecturers = [];
   let allSubjects = [];
-  let linkedCandidateUser = null;
 
   function escHtml(s) {
     return String(s == null ? '' : s)
@@ -94,6 +93,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       clearInterval(checkInterval);
       loadAdmins();
       loadLecturersAndCourses();
+      loadTeachingAssistants();
     }
   }, 100);
 
@@ -657,105 +657,206 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Mode toggle: New Lecturer vs Link Existing Profile
-  const modeCreateBtn = document.getElementById('modeCreateLecturerBtn');
-  const modeLinkBtn = document.getElementById('modeLinkLecturerBtn');
-  const createLecForm = document.getElementById('createLecturerForm');
-  const linkLecPanel = document.getElementById('linkLecturerPanel');
-  if (modeCreateBtn && modeLinkBtn) {
-    modeCreateBtn.onclick = () => {
-      modeCreateBtn.className = 'btn btn-sm btn-primary';
-      modeLinkBtn.className = 'btn btn-sm btn-outline';
-      if (createLecForm) createLecForm.style.display = 'grid';
-      if (linkLecPanel) linkLecPanel.style.display = 'none';
-    };
-    modeLinkBtn.onclick = () => {
-      modeLinkBtn.className = 'btn btn-sm btn-primary';
-      modeCreateBtn.className = 'btn btn-sm btn-outline';
-      if (createLecForm) createLecForm.style.display = 'none';
-      if (linkLecPanel) linkLecPanel.style.display = 'block';
-    };
-  }
+  // Make Lecturer: search a registered user, then promote them in one tap.
+  const candidateSearch = document.getElementById('lecturerCandidateSearch');
+  const candidateList = document.getElementById('lecturerCandidates');
+  let candidates = [];
+  let searchTimer = null;
 
-  if (createLecForm) {
-    createLecForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = document.getElementById('createLecturerSubmitBtn');
-      const payload = {
-        staffId: document.getElementById('lecStaffId').value.trim(),
-        fullName: document.getElementById('lecFullName').value.trim(),
-        email: document.getElementById('lecEmail').value.trim(),
-        password: document.getElementById('lecPassword').value,
-        phone: document.getElementById('lecPhone').value.trim(),
-        department: document.getElementById('lecDepartment').value.trim(),
-        title: document.getElementById('lecTitle').value.trim() || 'Lecturer'
-      };
-      if (btn) { btn.disabled = true; btn.textContent = 'Creating...'; }
-      try {
-        const { error } = await window.supaDB.createLecturerAccount(payload);
-        if (error) throw error;
-        if (window.showToast) window.showToast(`Lecturer ${payload.fullName} created!`, 'success');
-        createLecForm.reset();
-        document.getElementById('lecTitle').value = 'Lecturer';
-        loadLecturersAndCourses();
-      } catch (err) {
-        console.error('Create lecturer failed:', err);
-        if (window.showToast) window.showToast('Failed to create lecturer: ' + (err.message || err), 'error');
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Create Lecturer Account'; }
-      }
+  // Course names and permissions per TA, keyed by student id. Filled by loadTeachingAssistants()
+  // and by the candidate search, so a TA is recognised wherever they show up.
+  const taGrantsByUser = {};
+
+  const fetchTaGrants = async (userIds) => {
+    if (!userIds.length) return;
+    const { data, error } = await window.getSupabaseClient()
+      .from('course_assistants')
+      .select('student_id, subject_id, can_take_attendance, can_edit_results, can_post_materials, subjects(name)')
+      .in('student_id', userIds);
+    if (error) { console.warn('Could not read TA grants:', error.message); return; }
+    userIds.forEach(id => { taGrantsByUser[id] = []; });
+    (data || []).forEach(g => { (taGrantsByUser[g.student_id] = taGrantsByUser[g.student_id] || []).push(g); });
+  };
+
+  const taBadge = (grants) => grants && grants.length
+    ? `<span style="display:inline-block; margin-left:6px; padding:1px 8px; border-radius:99px; font-size:11px; font-weight:700; background:var(--primary-ghost, rgba(0,189,253,0.12)); color:var(--primary);">TA &bull; ${grants.length} course${grants.length > 1 ? 's' : ''}</span>`
+    : '';
+
+  const renderCandidates = (message) => {
+    if (!candidateList) return;
+    if (message) {
+      candidateList.innerHTML = `<div style="font-size:13px; color:var(--text-light);">${escHtml(message)}</div>`;
+      return;
+    }
+    candidateList.innerHTML = candidates.map((u, i) => {
+      const role = u.role || 'student';
+      const isLecturer = role === 'lecturer';
+      const grants = taGrantsByUser[u.id] || [];
+      const isTa = grants.length > 0;
+      const detail = [u.email, u.index_number].filter(Boolean).map(escHtml).join(' &bull; ');
+      const btnLabel = isLecturer ? 'Already a lecturer' : (isTa ? 'Promote to Lecturer' : 'Make Lecturer');
+      return `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; border:1px solid var(--border); border-radius:var(--radius-md); padding:10px 14px; background:var(--bg);">
+          <div style="min-width:0;">
+            <div style="font-weight:600; overflow-wrap:anywhere;">${escHtml(u.full_name || u.email || 'User')}${taBadge(grants)}</div>
+            <div style="font-size:12px; color:var(--text-light); overflow-wrap:anywhere;">${detail} &bull; ${escHtml(role)}</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" data-make-lecturer="${i}" ${isLecturer ? 'disabled' : ''} style="white-space:nowrap;">${btnLabel}</button>
+        </div>`;
+    }).join('');
+  };
+
+  const searchCandidates = async () => {
+    // Characters with special meaning in a PostgREST filter are dropped from the search text.
+    const q = candidateSearch.value.trim().replace(/[,()*%\\]/g, ' ').trim();
+    if (q.length < 2) { candidates = []; renderCandidates(''); candidateList.innerHTML = ''; return; }
+    const { data, error } = await window.getSupabaseClient()
+      .from('profiles')
+      .select('id, full_name, email, role, index_number, staff_id, phone, department')
+      .or(`email.ilike.%${q}%,full_name.ilike.%${q}%,index_number.ilike.%${q}%`)
+      .limit(8);
+    if (error) { renderCandidates('Search failed: ' + error.message); return; }
+    candidates = (data || []).filter(u => u.email !== SUPER_ADMIN_EMAIL);
+    await fetchTaGrants(candidates.map(u => u.id));
+    renderCandidates(candidates.length ? '' : 'No registered user matches that search.');
+  };
+
+  // One promotion path for students and TAs. A TA keeps no TA access once they are a lecturer.
+  const promoteToLecturer = async (user, btn) => {
+    const role = user.role || 'student';
+    const name = user.full_name || user.email;
+    const grants = taGrantsByUser[user.id] || [];
+    const isTa = grants.length > 0;
+
+    if (isTa) {
+      if (!confirm(`${name} is a TA for ${grants.length} course${grants.length > 1 ? 's' : ''}. Promote them to lecturer? Their TA access will be removed.`)) return;
+    } else if (role !== 'student' && !confirm(`${name} is currently a ${role}. Make them a lecturer instead?`)) {
+      return;
+    }
+
+    const originalLabel = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
+    // A staff ID is required by the database, so one is generated and can be edited later.
+    const staffId = user.staff_id || `LEC-${String(user.id).replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+    const { error } = await window.supaDB.associateLecturerProfile({
+      userId: user.id,
+      staffId,
+      fullName: name,
+      email: user.email,
+      phone: user.phone || '',
+      department: user.department || '',
+      title: 'Lecturer'
+    });
+    if (error) {
+      window.showToast?.('Could not make lecturer: ' + error.message, 'error');
+      if (btn) { btn.disabled = false; btn.textContent = originalLabel; }
+      return;
+    }
+
+    // Drop the TA grants (there is no direct table access, so this goes through the database function).
+    let taCleanupFailed = false;
+    for (const g of grants) {
+      const { error: rmErr } = await window.getSupabaseClient()
+        .rpc('remove_course_assistant', { p_student_id: user.id, p_subject_id: g.subject_id });
+      if (rmErr) { taCleanupFailed = true; console.warn('Could not remove TA grant:', rmErr.message); }
+    }
+    delete taGrantsByUser[user.id];
+
+    window.showToast?.(
+      taCleanupFailed
+        ? `${name} is now a lecturer, but some TA access could not be removed. Check the TA list.`
+        : `${name} is now a lecturer. Assign their courses below.`,
+      taCleanupFailed ? 'error' : 'success'
+    );
+    if (candidateSearch) candidateSearch.value = '';
+    candidates = [];
+    if (candidateList) candidateList.innerHTML = '';
+    loadLecturersAndCourses();
+    loadTeachingAssistants();
+  };
+
+  if (candidateSearch && candidateList) {
+    candidateSearch.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(searchCandidates, 300);
+    });
+
+    candidateList.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-make-lecturer]');
+      if (!btn) return;
+      const user = candidates[Number(btn.dataset.makeLecturer)];
+      if (user) promoteToLecturer(user, btn);
     });
   }
 
-  // Link Existing Profile workflow
-  const linkSearchBtn = document.getElementById('linkProfileSearchBtn');
-  if (linkSearchBtn) {
-    linkSearchBtn.onclick = async () => {
-      const q = document.getElementById('linkProfileSearchInput').value.trim();
-      if (!q) return;
+  // ─── Teaching Assistants list (promote TA → lecturer) ────────────────────
+  let taUsers = [];
+
+  async function loadTeachingAssistants() {
+    const list = document.getElementById('taList');
+    const loading = document.getElementById('taLoading');
+    if (!list) return;
+    if (loading) { loading.style.display = 'block'; loading.textContent = 'Loading TAs...'; }
+    try {
       const client = window.getSupabaseClient();
-      const { data, error } = await client
-        .from('profiles')
-        .select('*')
-        .or(`email.ilike.%${q}%,full_name.ilike.%${q}%`)
-        .limit(5);
-      if (error || !data || !data.length) {
-        if (window.showToast) window.showToast('No matching user profile found.', 'warning');
+      const { data: grants, error } = await client
+        .from('course_assistants')
+        .select('student_id, subject_id, can_take_attendance, can_edit_results, can_post_materials, subjects(name)');
+      if (error) throw error;
+
+      const ids = [...new Set((grants || []).map(g => g.student_id))];
+      ids.forEach(id => { taGrantsByUser[id] = []; });
+      (grants || []).forEach(g => taGrantsByUser[g.student_id].push(g));
+
+      taUsers = [];
+      if (ids.length) {
+        const { data: people, error: pErr } = await client
+          .from('profiles')
+          .select('id, full_name, email, role, index_number, staff_id, phone, department')
+          .in('id', ids)
+          .order('full_name');
+        if (pErr) throw pErr;
+        taUsers = people || [];
+      }
+
+      if (!taUsers.length) {
+        list.innerHTML = '<div style="font-size:13px; color:var(--text-light);">No TAs yet. A lecturer makes a student a TA from their course page.</div>';
         return;
       }
-      const found = data[0];
-      if (found.email === SUPER_ADMIN_EMAIL) {
-        if (window.showToast) window.showToast('Cannot reassign Super Admin account.', 'error');
-        return;
-      }
-      linkedCandidateUser = found;
-      document.getElementById('linkFoundName').textContent = found.full_name || 'User';
-      document.getElementById('linkFoundEmail').textContent = `${found.email} (current role: ${found.role || 'student'})`;
-      document.getElementById('linkProfileFoundBox').style.display = 'block';
-    };
+
+      list.innerHTML = taUsers.map((u, i) => {
+        const gs = taGrantsByUser[u.id] || [];
+        const isLecturer = (u.role || 'student') === 'lecturer';
+        const perms = g => [g.can_take_attendance ? 'attendance' : '', g.can_edit_results ? 'edit results' : 'read results', g.can_post_materials ? 'materials' : ''].filter(Boolean).join(', ');
+        const courses = gs.map(g => `<div style="font-size:12px; color:var(--text-light);">${escHtml(g.subjects ? g.subjects.name : 'Course')} &bull; ${escHtml(perms(g))}</div>`).join('');
+        const detail = [u.email, u.index_number].filter(Boolean).map(escHtml).join(' &bull; ');
+        return `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; border:1px solid var(--border); border-radius:var(--radius-md); padding:10px 14px; background:var(--bg);">
+            <div style="min-width:0;">
+              <div style="font-weight:600; overflow-wrap:anywhere;">${escHtml(u.full_name || u.email || 'User')}</div>
+              <div style="font-size:12px; color:var(--text-light); overflow-wrap:anywhere; margin-bottom:4px;">${detail}</div>
+              ${courses}
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" data-promote-ta="${i}" ${isLecturer ? 'disabled' : ''} style="white-space:nowrap;">${isLecturer ? 'Already a lecturer' : 'Promote to Lecturer'}</button>
+          </div>`;
+      }).join('');
+    } catch (err) {
+      console.error('Failed loading TAs:', err);
+      list.innerHTML = `<div style="font-size:13px; color:var(--text-light);">Could not load TAs${err && err.message ? ': ' + escHtml(err.message) : ''}. If this is new, run database/ta_migration.sql in Supabase.</div>`;
+    } finally {
+      if (loading) loading.style.display = 'none';
+    }
   }
 
-  const confirmLinkBtn = document.getElementById('confirmLinkLecturerBtn');
-  if (confirmLinkBtn) {
-    confirmLinkBtn.onclick = async () => {
-      if (!linkedCandidateUser) return;
-      const staffId = document.getElementById('linkStaffId').value.trim();
-      if (!staffId) return window.showToast && window.showToast('Staff ID is required.', 'warning');
-      const { error } = await window.supaDB.associateLecturerProfile({
-        userId: linkedCandidateUser.id,
-        staffId,
-        fullName: linkedCandidateUser.full_name || linkedCandidateUser.email,
-        email: linkedCandidateUser.email,
-        phone: document.getElementById('linkPhone').value.trim(),
-        department: document.getElementById('linkDept').value.trim(),
-        title: document.getElementById('linkTitle').value.trim() || 'Lecturer'
-      });
-      if (error) return window.showToast && window.showToast('Link failed: ' + error.message, 'error');
-      if (window.showToast) window.showToast('User associated as Lecturer.', 'success');
-      document.getElementById('linkProfileFoundBox').style.display = 'none';
-      linkedCandidateUser = null;
-      loadLecturersAndCourses();
-    };
+  const taListEl = document.getElementById('taList');
+  if (taListEl) {
+    taListEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-promote-ta]');
+      if (!btn) return;
+      const user = taUsers[Number(btn.dataset.promoteTa)];
+      if (user) promoteToLecturer(user, btn);
+    });
   }
 
   // Course Assignment Modal handlers

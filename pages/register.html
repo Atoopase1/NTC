@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css?v=32">
+  <link rel="stylesheet" href="../css/style.css?v=33">
   <link rel="stylesheet" href="../css/auth.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -45,18 +45,6 @@
     }
     .google-only-brand .brand-icon { width: 40px; height: 40px; font-size: 18px; }
     .google-only-brand span { font-size: 20px; font-weight: 800; color: var(--text); }
-    .google-only-icon {
-      width: 72px;
-      height: 72px;
-      border-radius: 50%;
-      background: var(--primary);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin: 0 auto 28px;
-      box-shadow: 0 12px 32px rgba(0, 189, 253, 0.3);
-    }
-    .google-only-icon svg { color: white; }
     .google-only-card h1 { font-size: 26px; font-weight: 800; margin-bottom: 10px; color: var(--maroon-text); }
     .google-only-card p { color: var(--text-light); font-size: 15px; line-height: 1.6; margin-bottom: 36px; }
     .btn-google-large {
@@ -115,6 +103,12 @@
     .status-msg { margin-top: 16px; padding: 12px; border-radius: 10px; font-size: 13px; display: none; }
     .status-msg.loading { display: block; background: var(--primary-ghost); color: var(--primary); }
     .status-msg.error { display: block; background: rgba(244, 63, 94, 0.1); color: #f43f5e; }
+      @media (max-height: 760px), (max-width: 480px) {
+      .google-only-page { padding: var(--space-md); }
+      .google-only-card { padding: 28px 22px; }
+      .google-only-brand { margin-bottom: 20px; }
+      .google-only-card p { margin-bottom: 22px; }
+    }
   </style>
   <!-- PWA -->
   <link rel="manifest" href="../manifest.json">
@@ -124,7 +118,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PrepTrack">
-  <link rel="apple-touch-icon" href="../icons/LOGO.PNG">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <script src="/js/install.js?v=1"></script>
 </head>
 <body>
   <div class="google-only-page">
@@ -133,15 +128,6 @@
         <div class="brand-icon"><img src="../icons/LOGO.PNG" alt="PrepTrack Logo"></div>
         <span>Prep<em>Track</em></span>
       </a>
-
-      <div class="google-only-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-          <circle cx="9" cy="7" r="4"/>
-          <line x1="19" y1="8" x2="19" y2="14"/>
-          <line x1="22" y1="11" x2="16" y2="11"/>
-        </svg>
-      </div>
 
       <h1>Create Your Account</h1>
       <p>Join thousands of students preparing smarter for their exams on PrepTrack.</p>
@@ -188,7 +174,7 @@
   </div>
 
   <script src="../js/supabase.js"></script>
-  <script src="../js/app.js?v=8"></script>
+  <script src="../js/app.js?v=9"></script>
   <script>
     document.getElementById('googleRegisterBtn').addEventListener('click', async () => {
       const msg = document.getElementById('statusMsg');

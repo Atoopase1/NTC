@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css?v=32">
+  <link rel="stylesheet" href="../css/style.css?v=33">
   <link rel="stylesheet" href="../css/dashboard.css?v=12">
   <link rel="stylesheet" href="../css/responsive.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -19,7 +19,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PrepTrack">
-  <link rel="apple-touch-icon" href="../icons/LOGO.PNG">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 
   <style>
     /* ─── Profile Page Scoped Styles ─── */
@@ -194,7 +194,7 @@
     /* ─── Two-column grid ─── */
     .profile-grid {
       display: grid;
-      grid-template-columns: 220px 1fr;
+      grid-template-columns: minmax(0, 1fr) 240px;
       gap: 16px;
       align-items: start;
     }
@@ -629,6 +629,52 @@
     }
   </style>
 
+  <script src="/js/install.js?v=1"></script>
+  <style>
+    .details-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border, #f0f0f0); }
+    .details-head .panel-title { margin: 0; padding: 0; border: 0; }
+    .icon-edit-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border, #e5e7eb); background: var(--surface, #fff); color: var(--text, #111); cursor: pointer; }
+    .icon-edit-btn:hover, .icon-edit-btn:focus-visible { background: var(--surface-hover, #f3f4f6); }
+    .details-section { margin-bottom: 18px; }
+    .details-section:last-child { margin-bottom: 0; }
+    .details-section-title, .form-section-title { margin: 0 0 8px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--primary, #00BDFD); }
+    .form-section-title { margin: 6px 0 -4px; padding-top: 10px; border-top: 1px solid var(--border, #f0f0f0); }
+    .form-section-title:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+    .form-hint { display: block; margin-top: 4px; font-size: 0.78rem; color: var(--text-light, #6b7280); }
+    .info-value { overflow-wrap: anywhere; }
+    /* ─── In-place editing of My Details ─── */
+    .details-head-actions { display: flex; align-items: center; gap: 8px; }
+    .details-cancel-btn { border: 1px solid var(--border, #e5e7eb); background: transparent; color: var(--text, #111); border-radius: 999px; padding: 0 14px; height: 40px; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .details-cancel-btn:hover { background: var(--surface-hover, #f3f4f6); }
+    .details-cancel-btn[hidden] { display: none; }
+    .icon-edit-btn .ico-save, .icon-edit-btn .edit-btn-label,
+    .action-btn .ico-save { display: none; }
+    .icon-edit-btn.is-save { width: auto; padding: 0 16px 0 12px; gap: 6px; border-radius: 999px; background: var(--primary, #00BDFD); border-color: var(--primary, #00BDFD); color: #fff; font-size: 0.82rem; font-weight: 700; font-family: inherit; }
+    .icon-edit-btn.is-save:hover, .icon-edit-btn.is-save:focus-visible { filter: brightness(0.95); background: var(--primary, #00BDFD); }
+    .icon-edit-btn.is-save .ico-edit, .action-btn.is-save .ico-edit { display: none; }
+    .icon-edit-btn.is-save .ico-save { display: block; }
+    .icon-edit-btn.is-save .edit-btn-label { display: inline; }
+    .action-btn.is-save { background: var(--primary, #00BDFD); border-color: var(--primary, #00BDFD); color: #fff; }
+    .action-btn.is-save:hover { background: var(--primary, #00BDFD); color: #fff; filter: brightness(0.95); }
+    .action-btn.is-save .action-btn-icon { background: rgba(255,255,255,0.22); }
+    .action-btn.is-save .ico-save { display: block; }
+    .icon-edit-btn:disabled, .action-btn:disabled { opacity: 0.6; cursor: wait; }
+
+    .info-edit { display: none; margin-top: 4px; }
+    .info-edit .form-input { width: 100%; box-sizing: border-box; }
+    #securityWidget.is-editing .info-view { display: none; }
+    #securityWidget.is-editing .info-edit { display: block; }
+    #securityWidget.is-editing .details-section-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+    #securityWidget.is-editing .info-row { border-bottom: 0; padding: 0; }
+    #securityWidget.is-editing .info-row:hover { background: transparent; }
+    #securityWidget.is-editing .info-row.wide { grid-column: 1 / -1; }
+    #securityWidget.is-editing .details-section { margin-bottom: 22px; }
+    .form-actions.edit-only { display: none; }
+    #securityWidget.is-editing .form-actions.edit-only { display: flex; }
+    @media (max-width: 540px) {
+      #securityWidget.is-editing .details-section-body { grid-template-columns: 1fr; }
+    }
+  </style>
 </head>
 
 <body>
@@ -775,15 +821,138 @@
         <!-- ── Two-column grid ── -->
         <div class="profile-grid">
 
-          <!-- Left: Quick Actions -->
+          <!-- Left: My Details (view mode by default, edited in place) -->
+          <div class="profile-panel" id="securityWidget">
+            <form id="profileForm" novalidate>
+              <div class="details-head">
+                <p class="panel-title">My Details</p>
+                <div class="details-head-actions">
+                  <button type="button" class="details-cancel-btn" id="cancelEditBtn" hidden>Cancel</button>
+                  <button type="button" class="icon-edit-btn" id="editDetailsIconBtn" aria-label="Edit details" title="Edit details">
+                    <svg class="ico-edit" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    <svg class="ico-save" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span class="edit-btn-label">Save</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="details-section">
+                <p class="details-section-title">Student Information</p>
+                <div class="details-section-body">
+              <div class="info-row">
+                <label class="info-label" for="profileName">Name</label>
+                <span class="info-value info-view" id="_infoName">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileName" name="name" placeholder="Your full name" autocomplete="name"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileIndexNumber">Index Number</label>
+                <span class="info-value info-view" id="_infoIndex">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileIndexNumber" name="index_number" placeholder="e.g. UENR/0124" maxlength="40" autocomplete="off"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileProgramme">Programme</label>
+                <span class="info-value info-view" id="_infoProgramme">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileProgramme" name="programme" placeholder="e.g. BSc. Computer Engineering" maxlength="120" autocomplete="off"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileLevel">Level in Programme</label>
+                <span class="info-value info-view" id="_infoLevel">—</span>
+                <div class="info-edit"><select class="form-input" id="profileLevel" name="academic_level"><option value="">Select</option><option value="Level 100">Level 100</option><option value="Level 200">Level 200</option><option value="Level 300">Level 300</option><option value="Level 400">Level 400</option></select></div>
+              </div>
+                </div>
+              </div>
+
+              <div class="details-section">
+                <p class="details-section-title">Personal Details</p>
+                <div class="details-section-body">
+              <div class="info-row">
+                <label class="info-label" for="profileTitle">Title</label>
+                <span class="info-value info-view" id="_infoTitle">—</span>
+                <div class="info-edit"><select class="form-input" id="profileTitle" name="title"><option value="">Select</option><option value="Mr.">Mr.</option><option value="Mrs.">Mrs.</option><option value="Miss">Miss</option><option value="Ms.">Ms.</option><option value="Dr.">Dr.</option><option value="Prof.">Prof.</option><option value="Rev.">Rev.</option></select></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileSurname">Surname</label>
+                <span class="info-value info-view" id="_infoSurname">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileSurname" name="surname" placeholder="Surname" autocomplete="family-name"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileOtherNames">Other Names</label>
+                <span class="info-value info-view" id="_infoOtherNames">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileOtherNames" name="other_names" placeholder="Other names" autocomplete="given-name"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileDob">Date of Birth</label>
+                <span class="info-value info-view" id="_infoDob">—</span>
+                <div class="info-edit"><input class="form-input" type="date" id="profileDob" name="dob"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileGender">Gender</label>
+                <span class="info-value info-view" id="_infoGender">—</span>
+                <div class="info-edit"><select class="form-input" id="profileGender" name="gender"><option value="">Select</option><option value="Male">Male</option><option value="Female">Female</option></select></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileMarital">Marital Status</label>
+                <span class="info-value info-view" id="_infoMarital">—</span>
+                <div class="info-edit"><select class="form-input" id="profileMarital" name="marital_status"><option value="">Select</option><option value="Single">Single</option><option value="Married">Married</option><option value="Divorced">Divorced</option><option value="Widowed">Widowed</option><option value="Separated">Separated</option></select></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileCountry">Country</label>
+                <span class="info-value info-view" id="_infoCountry">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileCountry" name="country" placeholder="e.g. Ghana" autocomplete="country-name"></div>
+              </div>
+                </div>
+              </div>
+
+              <div class="details-section">
+                <p class="details-section-title">Contact Details</p>
+                <div class="details-section-body">
+              <div class="info-row wide">
+                <span class="info-label">Email</span>
+                <span class="info-value">
+                  <span id="_infoEmail">—</span>
+                  <span class="info-locked">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  locked
+                </span>
+                </span>
+                <input type="hidden" id="profileEmail" name="email">
+                <small class="form-hint info-edit">Taken from your Google sign-up. It cannot be changed here.</small>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profilePhone">Mobile Number</label>
+                <span class="info-value info-view" id="_infoPhone">—</span>
+                <div class="info-edit"><input class="form-input" type="tel" id="profilePhone" name="phone" placeholder="+233 ..." autocomplete="tel"></div>
+              </div>
+              <div class="info-row">
+                <label class="info-label" for="profileRegion">Region</label>
+                <span class="info-value info-view" id="_infoRegion">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileRegion" name="region" list="profileRegionList" placeholder="e.g. Bono" autocomplete="address-level1"><datalist id="profileRegionList"><option value="Ahafo"><option value="Ashanti"><option value="Bono"><option value="Bono East"><option value="Central"><option value="Eastern"><option value="Greater Accra"><option value="North East"><option value="Northern"><option value="Oti"><option value="Savannah"><option value="Upper East"><option value="Upper West"><option value="Volta"><option value="Western"><option value="Western North"></datalist></div>
+              </div>
+              <div class="info-row wide">
+                <label class="info-label" for="profileAddress">Address</label>
+                <span class="info-value info-view" id="_infoAddress">—</span>
+                <div class="info-edit"><input class="form-input" type="text" id="profileAddress" name="address" placeholder="House number, street, town" autocomplete="street-address" maxlength="200"></div>
+              </div>
+                </div>
+              </div>
+
+              <div class="form-actions edit-only">
+                <button type="button" class="btn btn-outline" id="_cancelProfileForm" style="font-size:0.82rem; padding:7px 16px;">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveDetailsBtn" style="font-size:0.82rem; padding:7px 18px;">Save Changes</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Right: Quick Actions -->
           <div class="profile-panel" id="personalInfoWidget">
             <p class="panel-title">Quick Actions</p>
 
             <button class="action-btn" id="showProfileFormBtn" type="button">
               <span class="action-btn-icon">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                <svg class="ico-edit" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                <svg class="ico-save" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
               </span>
-              Edit Profile
+              <span class="action-label">Edit Profile</span>
             </button>
 
             <button class="action-btn" id="showPasswordFormBtn" type="button">
@@ -806,79 +975,6 @@
               </span>
               Log Out
             </button>
-          </div>
-
-          <!-- Right: Account Info (read-only snapshot) -->
-          <div class="profile-panel" id="securityWidget">
-            <p class="panel-title">Account Info</p>
-
-            <div class="info-row">
-              <span class="info-label">Full Name</span>
-              <span class="info-value" id="_infoName">—</span>
-            </div>
-            <div class="info-row">
-              <span class="info-label">Email</span>
-              <span class="info-value">
-                <span id="_infoEmail">—</span>
-                <span class="info-locked">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                  locked
-                </span>
-              </span>
-            </div>
-            <div class="info-row">
-              <span class="info-label">Phone</span>
-              <span class="info-value" id="_infoPhone">—</span>
-            </div>
-            <div class="info-row">
-              <span class="info-label">Date of Birth</span>
-              <span class="info-value" id="_infoDob">—</span>
-            </div>
-            <div class="info-row">
-              <span class="info-label">School / Institution</span>
-              <span class="info-value" id="_infoSchool">—</span>
-            </div>
-          </div>
-
-          <!-- Edit Profile Form (slide-in, full width) -->
-          <div class="profile-form-panel" id="_editProfilePanel">
-            <div class="profile-form-inner">
-              <div class="form-panel-header">
-                <span class="form-panel-title">Edit Profile</span>
-                <button class="form-panel-close" id="_closeProfileForm" type="button" aria-label="Close">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-              </div>
-
-              <form id="profileForm">
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label class="form-label" for="profileName">Full Name</label>
-                    <input class="form-input" type="text" id="profileName" name="name" placeholder="Your full name" autocomplete="name">
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label" for="profilePhone">Phone Number</label>
-                    <input class="form-input" type="tel" id="profilePhone" name="phone" placeholder="+233 ..." autocomplete="tel">
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label" for="profileDob">Date of Birth</label>
-                    <input class="form-input" type="date" id="profileDob" name="dob">
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label" for="profileSchool">School / Institution</label>
-                    <input class="form-input" type="text" id="profileSchool" name="school" placeholder="Your school name">
-                  </div>
-                  <div class="form-group" style="grid-column: 1 / -1;">
-                    <label class="form-label" for="profileEmail">Email Address</label>
-                    <input class="form-input" type="email" id="profileEmail" name="email" placeholder="you@example.com" autocomplete="email" disabled style="opacity:0.55; cursor:not-allowed;">
-                  </div>
-                </div>
-                <div class="form-actions">
-                  <button type="button" class="btn btn-outline" id="_cancelProfileForm" style="font-size:0.82rem; padding:7px 16px;">Cancel</button>
-                  <button type="submit" class="btn btn-primary" style="font-size:0.82rem; padding:7px 18px;">Save Changes</button>
-                </div>
-              </form>
-            </div>
           </div>
 
           <!-- Change Password Form (slide-in, full width) -->
@@ -946,108 +1042,30 @@
     </div>
   </div>
 
-  <script src="../js/supabase.js?v=5"></script>
+  <script src="../js/supabase.js?v=6"></script>
   <script src="../js/supabase-attendance.js"></script>
-  <script src="../js/app.js?v=8"></script>
+  <script src="../js/app.js?v=9"></script>
   <script src="../js/auth.js?v=12"></script>
   <script src="../js/academic-profile.js?v=1"></script>
-  <script src="../js/profile.js?v=7"></script>
+  <script src="../js/profile.js?v=10"></script>
 
-  <!-- Profile page UI glue: slide-in forms + info panel sync -->
+  <!-- Profile page UI glue: change-password slide-in panel.
+       Editing "My Details" is handled in js/profile.js (in-place edit / save). -->
   <script>
     (function () {
-      /* ── Panel toggle helpers ── */
+      var editPasswordPanel = document.getElementById('_editPasswordPanel');
       function openPanel(panel) {
         panel.classList.add('open');
         panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
-      function closePanel(panel) {
-        panel.classList.remove('open');
-      }
-
-      var editProfilePanel   = document.getElementById('_editProfilePanel');
-      var editPasswordPanel  = document.getElementById('_editPasswordPanel');
-
-      document.getElementById('showProfileFormBtn').addEventListener('click', function () {
-        closePanel(editPasswordPanel);
-        if (editProfilePanel.classList.contains('open')) {
-          closePanel(editProfilePanel);
-        } else {
-          openPanel(editProfilePanel);
-        }
-      });
+      function closePanel(panel) { panel.classList.remove('open'); }
 
       document.getElementById('showPasswordFormBtn').addEventListener('click', function () {
-        closePanel(editProfilePanel);
-        if (editPasswordPanel.classList.contains('open')) {
-          closePanel(editPasswordPanel);
-        } else {
-          openPanel(editPasswordPanel);
-        }
+        if (editPasswordPanel.classList.contains('open')) closePanel(editPasswordPanel);
+        else openPanel(editPasswordPanel);
       });
-
-      document.getElementById('_closeProfileForm').addEventListener('click', function () {
-        closePanel(editProfilePanel);
-      });
-      document.getElementById('_cancelProfileForm').addEventListener('click', function () {
-        closePanel(editProfilePanel);
-      });
-
-      document.getElementById('_closePasswordForm').addEventListener('click', function () {
-        closePanel(editPasswordPanel);
-      });
-      document.getElementById('_cancelPasswordForm').addEventListener('click', function () {
-        closePanel(editPasswordPanel);
-      });
-
-      /* ── Mirror profile.js data into the read-only info panel ──
-         profile.js sets profileDisplayName, profileDisplayEmail, profileName,
-         profilePhone, profileDob, profileSchool, profileEmail.
-         We watch for changes and reflect them in our info rows.           */
-      function syncInfoPanel() {
-        var n  = document.getElementById('profileName');
-        var e  = document.getElementById('profileEmail');
-        var ph = document.getElementById('profilePhone');
-        var d  = document.getElementById('profileDob');
-        var sc = document.getElementById('profileSchool');
-
-        if (n  && n.value)  document.getElementById('_infoName').textContent  = n.value;
-        if (e  && e.value)  document.getElementById('_infoEmail').textContent = e.value;
-        if (ph && ph.value) document.getElementById('_infoPhone').textContent  = ph.value || '—';
-        if (d  && d.value)  {
-          // format date nicely
-          try {
-            var parts = d.value.split('-');
-            if (parts.length === 3) {
-              var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-              document.getElementById('_infoDob').textContent =
-                parts[2] + ' ' + months[parseInt(parts[1],10)-1] + ' ' + parts[0];
-            }
-          } catch(err) {
-            document.getElementById('_infoDob').textContent = d.value;
-          }
-        }
-        if (sc && sc.value) document.getElementById('_infoSchool').textContent = sc.value || '—';
-      }
-
-      // Poll for profile.js to populate the hidden form fields then reflect them
-      var syncAttempts = 0;
-      var syncInterval = setInterval(function () {
-        syncAttempts++;
-        var nameEl = document.getElementById('profileName');
-        if ((nameEl && nameEl.value) || syncAttempts > 40) {
-          syncInfoPanel();
-          clearInterval(syncInterval);
-        }
-      }, 150);
-
-      // Also re-sync after the profileForm is submitted (profile.js handles save)
-      var pForm = document.getElementById('profileForm');
-      if (pForm) {
-        pForm.addEventListener('submit', function () {
-          setTimeout(syncInfoPanel, 600);
-        });
-      }
+      document.getElementById('_closePasswordForm').addEventListener('click', function () { closePanel(editPasswordPanel); });
+      document.getElementById('_cancelPasswordForm').addEventListener('click', function () { closePanel(editPasswordPanel); });
     })();
   </script>
 
@@ -1090,5 +1108,6 @@
     })();
   </script>
   <script src="../js/campus-map-tab.js?v=2"></script>
+  <script src="../js/ta-link.js?v=1"></script>
 </body>
 </html>

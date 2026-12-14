@@ -699,8 +699,26 @@ document.addEventListener('DOMContentLoaded', () => {
   // === Dynamic Subjects for Home Page ===
   const homeSubjectsGrid = document.getElementById('homeSubjectsGrid');
   if (homeSubjectsGrid && window.supaDB && window.supaDB.getSubjects) {
-    window.supaDB.getSubjects().then(subjects => {
+    // Student count per course (public, counts only). If it is unavailable the list keeps its normal order.
+    const loadSubjectCounts = async () => {
+      try {
+        const client = window.getSupabaseClient ? window.getSupabaseClient() : null;
+        if (!client) return {};
+        const { data, error } = await client.rpc('subject_student_counts');
+        if (error || !Array.isArray(data)) return {};
+        const map = {};
+        data.forEach(r => { map[r.subject_id] = Number(r.student_count) || 0; });
+        return map;
+      } catch (e) { return {}; }
+    };
+    const HOME_SUBJECTS_VISIBLE = 6;
+
+    Promise.all([window.supaDB.getSubjects(), loadSubjectCounts()]).then(([allSubjects, counts]) => {
+      let subjects = allSubjects;
       if (subjects && subjects.length > 0) {
+        // Most students first; ties keep alphabetical order.
+        subjects = [...subjects].sort((a, b) =>
+          (counts[b.id] || 0) - (counts[a.id] || 0) || String(a.name).localeCompare(String(b.name)));
         let html = '';
         const iconClasses = ['pedagogy', 'general', 'curriculum', 'assessment', 'ict', 'psychology'];
         subjects.forEach((sub, idx) => {
@@ -716,7 +734,7 @@ document.addEventListener('DOMContentLoaded', () => {
           }
 
           html += `
-            <div class="subject-card reveal delay-${(idx % 6) + 1}">
+            <div class="subject-card reveal delay-${(idx % 6) + 1}${idx >= HOME_SUBJECTS_VISIBLE ? ' subject-card-extra' : ''}"${idx >= HOME_SUBJECTS_VISIBLE ? ' hidden' : ''}>
               <div class="subject-icon ${iconClass}">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   ${svgPath}
@@ -736,6 +754,28 @@ document.addEventListener('DOMContentLoaded', () => {
           `;
         });
         homeSubjectsGrid.innerHTML = html;
+
+        // "Show more" button for the courses beyond the top 6
+        const oldWrap = document.getElementById('homeSubjectsMoreWrap');
+        if (oldWrap) oldWrap.remove();
+        const extraCount = subjects.length - HOME_SUBJECTS_VISIBLE;
+        if (extraCount > 0) {
+          const wrap = document.createElement('div');
+          wrap.id = 'homeSubjectsMoreWrap';
+          wrap.className = 'subjects-more-wrap';
+          wrap.innerHTML = `<button type="button" class="btn btn-outline subjects-more-btn" aria-expanded="false">Show ${extraCount} more course${extraCount > 1 ? 's' : ''}</button>`;
+          homeSubjectsGrid.insertAdjacentElement('afterend', wrap);
+          const moreBtn = wrap.querySelector('button');
+          moreBtn.addEventListener('click', () => {
+            const expanding = moreBtn.getAttribute('aria-expanded') !== 'true';
+            homeSubjectsGrid.querySelectorAll('.subject-card-extra').forEach(card => {
+              card.hidden = !expanding;
+              if (expanding) card.classList.add('revealed');
+            });
+            moreBtn.setAttribute('aria-expanded', expanding ? 'true' : 'false');
+            moreBtn.textContent = expanding ? 'Show fewer courses' : `Show ${extraCount} more course${extraCount > 1 ? 's' : ''}`;
+          });
+        }
 
         // Re-trigger intersection observer for newly added elements.
         // Use requestAnimationFrame so the browser has painted the new elements

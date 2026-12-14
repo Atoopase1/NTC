@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <!-- CSS -->
-  <link rel="stylesheet" href="../css/style.css?v=32">
+  <link rel="stylesheet" href="../css/style.css?v=33">
   <link rel="stylesheet" href="../css/exam.css">
   <link rel="stylesheet" href="../css/responsive.css">
   
@@ -25,7 +25,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PrepTrack">
-  <link rel="apple-touch-icon" href="../icons/LOGO.PNG">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <script src="/js/install.js?v=1"></script>
 </head>
 <body class="results-page">
 
@@ -104,7 +105,7 @@
         </div>
         
         <div class="results-actions reveal delay-2">
-          <button class="btn btn-outline btn-lg btn-block" id="printResultBtn">
+          <button class="btn btn-outline btn-lg btn-block" id="printResultBtn" type="button">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 8px;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
             Print Result Report
           </button>
@@ -113,156 +114,13 @@
     </div>
   </div>
 
-  <div id="certificateContainer" style="display:none;"></div>
-
-  <style>
-    @media print {
-      body { background: white; margin: 0; padding: 0; }
-      body > *:not(style):not(script):not(#certificateContainer) { display: none !important; }
-      #certificateContainer {
-        display: flex !important;
-        width: 100%;
-        height: 100vh;
-        align-items: center;
-        justify-content: center;
-        padding: 0;
-        margin: 0;
-      }
-      @page {
-        size: A4 landscape;
-        margin: 0;
-      }
-      
-      .cert-card {
-        width: 100%;
-        height: 100%;
-        box-sizing: border-box;
-        border: 15px solid #00BDFD;
-        padding: 20px;
-        background: #fdfdfd;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        position: relative;
-      }
-      
-      .cert-inner {
-        width: 100%;
-        height: 100%;
-        border: 3px solid #650506;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        background: #ffffff;
-        padding: 40px;
-        box-sizing: border-box;
-      }
-
-      .cert-title {
-        font-size: 48px;
-        font-weight: 800;
-        color: #650506;
-        margin-bottom: 10px;
-        text-transform: uppercase;
-        letter-spacing: 4px;
-      }
-      
-      .cert-subtitle {
-        font-size: 20px;
-        color: #00BDFD;
-        font-style: italic;
-        margin-bottom: 40px;
-      }
-      
-      .cert-text {
-        font-size: 18px;
-        color: #4b5563;
-        margin-bottom: 15px;
-      }
-      
-      .cert-name {
-        font-size: 56px;
-        font-weight: 700;
-        color: #f43f5e;
-        margin-bottom: 30px;
-        font-family: 'Georgia', serif;
-        border-bottom: 2px solid #e5e7eb;
-        padding-bottom: 10px;
-        min-width: 50%;
-      }
-      
-      .cert-details {
-        display: flex;
-        gap: 50px;
-        margin-top: 40px;
-        margin-bottom: 40px;
-      }
-      
-      .cert-detail-box {
-        text-align: center;
-      }
-      
-      .cert-detail-value {
-        font-size: 28px;
-        font-weight: 800;
-        color: #1e1b4b;
-      }
-      
-      .cert-detail-label {
-        font-size: 14px;
-        color: #6b7280;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-      }
-      
-      .cert-footer {
-        display: flex;
-        justify-content: space-between;
-        width: 80%;
-        margin-top: auto;
-        padding-top: 20px;
-      }
-      
-      .cert-signature {
-        text-align: center;
-      }
-      
-      .cert-line {
-        width: 200px;
-        border-bottom: 1px solid #1e1b4b;
-        margin-bottom: 5px;
-        height: 40px;
-      }
-      
-      .cert-badge {
-        position: absolute;
-        bottom: 50px;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 100px;
-        height: 100px;
-        background: #f43f5e;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: white;
-        font-weight: bold;
-        font-size: 14px;
-        text-align: center;
-        border: 4px dashed white;
-        box-shadow: 0 0 0 4px #f43f5e;
-      }
-    }
-  </style>
 
   <script src="../js/supabase.js"></script>
-  <script src="../js/app.js?v=8"></script>
+  <script src="../js/app.js?v=9"></script>
   <script src="../js/auth.js?v=12"></script>
-  <script src="../js/results.js"></script>
+  <script src="../js/report-pdf.js?v=3"></script>
+  <script src="../js/print-report.js?v=2"></script>
+  <script src="../js/results.js?v=4"></script>
   <script src="../js/campus-map-tab.js?v=2"></script>
   <script>
     if ('serviceWorker' in navigator) {

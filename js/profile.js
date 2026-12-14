@@ -10,6 +10,107 @@ document.addEventListener('DOMContentLoaded', () => {
   const passwordForm = document.getElementById('passwordForm');
   const avatarUpload = document.getElementById('avatarUpload');
   
+  const DETAIL_FIELDS = {
+    // form field id -> profile column
+    profileName: 'full_name', profileIndexNumber: 'index_number', profileProgramme: 'programme',
+    profileLevel: 'academic_level', profileTitle: 'title', profileSurname: 'surname',
+    profileOtherNames: 'other_names', profileDob: 'dob', profileGender: 'gender',
+    profileMarital: 'marital_status', profileCountry: 'country', profilePhone: 'phone',
+    profileRegion: 'region', profileAddress: 'address'
+  };
+
+  const el = id => document.getElementById(id);
+  const formValue = id => (el(id) ? String(el(id).value || '').trim().replace(/\s+/g, ' ') : '');
+
+  // A saved value that is not one of the list options (for example a level an admin typed) is still shown.
+  const setField = (id, value) => {
+    const input = el(id);
+    if (!input) return;
+    value = value || '';
+    if (input.tagName === 'SELECT' && value && ![...input.options].some(o => o.value === value)) {
+      input.add(new Option(value, value));
+    }
+    input.value = value;
+  };
+
+  const formatDob = (iso) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    if (!m) return iso || '';
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return `${parseInt(m[3], 10)} ${months[parseInt(m[2], 10) - 1]} ${m[1]}`;
+  };
+
+  // Fills the "My Details" panel from what is in the form.
+  const renderDetails = () => {
+    const show = (id, value) => { if (el(id)) el(id).textContent = value || '—'; };
+    show('_infoName', formValue('profileName'));
+    show('_infoIndex', formValue('profileIndexNumber'));
+    show('_infoProgramme', formValue('profileProgramme'));
+    show('_infoLevel', formValue('profileLevel'));
+    show('_infoTitle', formValue('profileTitle'));
+    show('_infoSurname', formValue('profileSurname'));
+    show('_infoOtherNames', formValue('profileOtherNames'));
+    show('_infoDob', formatDob(formValue('profileDob')));
+    show('_infoGender', formValue('profileGender'));
+    show('_infoMarital', formValue('profileMarital'));
+    show('_infoCountry', formValue('profileCountry'));
+    show('_infoEmail', formValue('profileEmail'));
+    show('_infoPhone', formValue('profilePhone'));
+    show('_infoAddress', formValue('profileAddress'));
+    show('_infoRegion', formValue('profileRegion'));
+  };
+
+  // ── In-place editing of "My Details" ─────────────────────────────
+  // The same list switches between view and edit. While editing, the Edit
+  // buttons (pencil in the card and "Edit Profile" in Quick Actions) turn into
+  // Save buttons; tapping them saves, and Cancel puts back the old values.
+  const detailsPanel = el('securityWidget');
+  const topEditBtn = el('editDetailsIconBtn');
+  const quickEditBtn = el('showProfileFormBtn');
+  const topCancelBtn = el('cancelEditBtn');
+  let editing = false;
+  let snapshot = {};
+
+  const setEditing = (on) => {
+    editing = on;
+    detailsPanel?.classList.toggle('is-editing', on);
+    if (topEditBtn) {
+      topEditBtn.classList.toggle('is-save', on);
+      topEditBtn.setAttribute('aria-label', on ? 'Save details' : 'Edit details');
+      topEditBtn.title = on ? 'Save details' : 'Edit details';
+    }
+    if (quickEditBtn) {
+      quickEditBtn.classList.toggle('is-save', on);
+      const label = quickEditBtn.querySelector('.action-label');
+      if (label) label.textContent = on ? 'Save Changes' : 'Edit Profile';
+    }
+    if (topCancelBtn) topCancelBtn.hidden = !on;
+    if (on) {
+      snapshot = {};
+      Object.keys(DETAIL_FIELDS).forEach(id => { if (el(id)) snapshot[id] = el(id).value; });
+      detailsPanel?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const first = el('profileName');
+      if (first) setTimeout(() => first.focus({ preventScroll: true }), 50);
+    }
+  };
+
+  const cancelEditing = () => {
+    Object.entries(snapshot).forEach(([id, value]) => setField(id, value));
+    renderDetails();
+    setEditing(false);
+  };
+
+  const onEditOrSave = () => {
+    if (!editing) { setEditing(true); return; }
+    if (profileForm.requestSubmit) profileForm.requestSubmit();
+    else profileForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+  };
+
+  topEditBtn?.addEventListener('click', onEditOrSave);
+  quickEditBtn?.addEventListener('click', onEditOrSave);
+  topCancelBtn?.addEventListener('click', cancelEditing);
+  el('_cancelProfileForm')?.addEventListener('click', cancelEditing);
+
   initProfile();
 
   /**
@@ -143,7 +244,7 @@ document.addEventListener('DOMContentLoaded', () => {
       email: '',
       phone: '',
       dob: '',
-      school: '',
+      indexNumber: '',
       avatar_url: null
     };
     
@@ -156,13 +257,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (user.user_metadata && user.user_metadata.full_name) {
           userData.fullName = user.user_metadata.full_name;
         }
+        if (user.user_metadata && user.user_metadata.index_number) {
+          userData.indexNumber = user.user_metadata.index_number;
+        }
         const profile = await window.supaDB.getProfile(user.id);
         if (profile) {
           userData.fullName = profile.full_name || userData.fullName;
           userData.email = profile.email || user.email;
           userData.phone = profile.phone || '';
           userData.dob = profile.dob || '';
-          userData.school = profile.school || '';
+          userData.indexNumber = profile.index_number || '';
+          userData.profile = profile;
           userData.avatar_url = profile.avatar_url || userData.avatar_url;
         } else {
           userData.email = user.email;
@@ -180,7 +285,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (document.getElementById('profileEmail')) document.getElementById('profileEmail').value = userData.email;
     if (document.getElementById('profilePhone')) document.getElementById('profilePhone').value = userData.phone;
     if (document.getElementById('profileDob')) document.getElementById('profileDob').value = userData.dob;
-    if (document.getElementById('profileSchool')) document.getElementById('profileSchool').value = userData.school;
+    const saved = userData.profile || {};
+    Object.entries(DETAIL_FIELDS).forEach(([id, column]) => {
+      if (['profileName', 'profilePhone', 'profileDob', 'profileIndexNumber'].includes(id)) return; // set above
+      setField(id, saved[column]);
+    });
+    if (document.getElementById('profileIndexNumber')) document.getElementById('profileIndexNumber').value = userData.indexNumber;
+    renderDetails();
     
     // Display names
     const displayName = userData.fullName || userData.email.split('@')[0];
@@ -213,26 +324,45 @@ document.addEventListener('DOMContentLoaded', () => {
       
       const btn = profileForm.querySelector('button[type="submit"]');
       const originalText = btn.innerHTML;
+      const saveTriggers = [btn, topEditBtn, quickEditBtn, topCancelBtn].filter(Boolean);
       btn.innerHTML = '<span class="spinner spinner-sm" style="border-color: white; border-top-color: transparent;"></span>';
-      btn.disabled = true;
+      saveTriggers.forEach(b => { b.disabled = true; });
       
-      const fullName = document.getElementById('profileName').value;
-      const phone = document.getElementById('profilePhone').value;
-      const dob = document.getElementById('profileDob') ? document.getElementById('profileDob').value : '';
-      const school = document.getElementById('profileSchool') ? document.getElementById('profileSchool').value : '';
-      
+      const other = formValue('profileOtherNames');
+      const surname = formValue('profileSurname');
+      // If the name box is empty, build it from the personal details.
+      const fullName = formValue('profileName') || [other, surname].filter(Boolean).join(' ');
+      const phone = formValue('profilePhone');
+      const orNull = id => formValue(id) || null;
+
       try {
         if (window.supaAuth && window.supaDB) {
           const user = await window.supaAuth.getCurrentUser();
           if (user) {
+            const indexNumber = formValue('profileIndexNumber');
             const { error } = await window.supaDB.updateProfile(user.id, {
               full_name: fullName,
-              phone,
-              dob,
-              school,
+              phone: phone || null,
+              dob: orNull('profileDob'),
+              index_number: indexNumber || null,
+              programme: orNull('profileProgramme'),
+              academic_level: orNull('profileLevel'),
+              title: orNull('profileTitle'),
+              surname: surname || null,
+              other_names: other || null,
+              gender: orNull('profileGender'),
+              marital_status: orNull('profileMarital'),
+              country: orNull('profileCountry'),
+              address: orNull('profileAddress'),
+              region: orNull('profileRegion'),
               updated_at: new Date().toISOString()
             });
             if (error) throw error;
+            if (indexNumber) {
+              // Keep the sign-in metadata in step, as the attendance page does.
+              try { await window.getSupabaseClient?.()?.auth?.updateUser({ data: { index_number: indexNumber } }); } catch (_) { /* best effort */ }
+            }
+            if (el('profileName')) el('profileName').value = fullName;
             window.showToast('Profile updated successfully', 'success');
           }
         } else {
@@ -244,6 +374,9 @@ document.addEventListener('DOMContentLoaded', () => {
           window.showToast('Profile updated successfully (Demo)', 'success');
         }
         
+        renderDetails();
+        setEditing(false); // back to view mode; Save turns back into Edit
+
         // Update display (safe — fullName is always defined here)
         const displayName = fullName || document.getElementById('profileDisplayEmail').textContent.split('@')[0];
         document.getElementById('profileDisplayName').textContent = displayName;
@@ -261,7 +394,7 @@ document.addEventListener('DOMContentLoaded', () => {
         window.showToast('Failed to update profile: ' + (err.message || 'Unknown error'), 'error');
       } finally {
         btn.innerHTML = originalText;
-        btn.disabled = false;
+        saveTriggers.forEach(b => { b.disabled = false; });
       }
     });
   }
