@@ -334,7 +334,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const name = student.full_name || 'Unknown';
       const email = student.email || '';
       const phone = student.phone || '—';
-      const school = student.school || '—';
+      const indexNo = esc(student.index_number || '—');
       const joined = student.updated_at
         ? new Date(student.updated_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
         : '—';
@@ -366,7 +366,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
           </td>
           <td>${phone}</td>
-          <td>${school}</td>
+          <td>${indexNo}</td>
           <td>${joined}</td>
           <td><strong>${examCount}</strong></td>
           <td style="color:${scoreColor};font-weight:600;">${avgScore}</td>
@@ -683,11 +683,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       items.sort((a, b) => b.date - a.date);
       if (items.length === 0) {
-        rows.push([index, name, 'No results recorded']);
+        rows.push([name, index, 'No results recorded']);
         return;
       }
       items.forEach(item => {
-        rows.push([index, name, item.label, item.result]);
+        rows.push([name, index, item.label, item.result]);
       });
     });
 
@@ -703,8 +703,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.printReportTable({
       title: 'Student Results Report',
       subtitle: scopeParts.join('. ') + '.',
-      headings: ['Index Number', 'Student Name', 'Course / Assessment', 'Result'],
-      colWidths: [0.22, 0.28, 0.27, 0.23],
+      headings: ['Student Name', 'Index Number', 'Course / Assessment', 'Result'],
+      colWidths: [0.28, 0.22, 0.27, 0.23],
       rows
     });
   };

@@ -713,20 +713,20 @@ document.addEventListener('DOMContentLoaded', async () => {
       const indexNo = tr.dataset.indexNumber || 'N/A';
       const name = tr.dataset.studentName || 'Student';
       const rawVal = tr.querySelector('.marks-input')?.value.trim() || '';
-      if (rawVal === '') return [indexNo, name, 'Not graded', '—'];
+      if (rawVal === '') return [name, indexNo, 'Not graded', '—'];
       const num = parseFloat(rawVal);
-      if (isNaN(num)) return [indexNo, name, rawVal, '—'];
+      if (isNaN(num)) return [name, indexNo, rawVal, '—'];
       const pct = max ? Math.round((num / max) * 1000) / 10 : 0;
       const grade = window.PrepTrackGrade ? window.PrepTrackGrade.getGrade(pct) : '—';
-      return [indexNo, name, `${num}/${max} (${pct}%)`, grade];
+      return [name, indexNo, `${num}/${max} (${pct}%)`, grade];
     });
     const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     const title = `${activeMarksAssessment.subject_name || 'Course'} — ${activeMarksAssessment.title || 'Assessment Results'}`;
     window.printReportTable({
       title,
       subtitle: `Generated ${date}. Max Marks: ${max}. Students listed: ${rows.length}.`,
-      headings: ['Index Number', 'Student Name', 'Result', 'Grade'],
-      colWidths: [0.24, 0.36, 0.26, 0.14],
+      headings: ['Student Name', 'Index Number', 'Result', 'Grade'],
+      colWidths: [0.36, 0.24, 0.26, 0.14],
       rows
     });
   });

@@ -509,18 +509,18 @@
                     ? `${a.course_name} — ${a.title}`
                     : a.course_name;
                   return [
-                    index,
                     name,
+                    index,
                     label,
                     `${a.marks_obtained}/${a.max_marks} (${a.percentage}%${grade && grade !== '—' ? ' - ' + grade : ''})`
                   ];
                 })
-              : [[index, name, 'No results recorded']];
+              : [[name, index, 'No results recorded']];
             window.printReportTable({
               title: `Student Results — ${name}`,
               subtitle: `Index Number: ${index} | Generated ${date}`,
-              headings: ['Index Number', 'Student Name', 'Course / Assessment', 'Result'],
-              colWidths: [0.22, 0.26, 0.28, 0.24],
+              headings: ['Student Name', 'Index Number', 'Course / Assessment', 'Result'],
+              colWidths: [0.26, 0.22, 0.28, 0.24],
               rows
             });
           };

@@ -107,8 +107,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const rows = courseResults.map(r => {
       const grade = window.PrepTrackGrade ? ` - ${window.PrepTrackGrade.getGrade(Number(r.percentage))}` : '';
       return [
-        r.index_number || 'N/A',
         r.full_name || 'Student',
+        r.index_number || 'N/A',
         `${r.score} / ${r.total} (${r.percentage}%${grade})`,
         r.created_at ? new Date(r.created_at).toLocaleDateString('en-GB') : 'N/A'
       ];
@@ -116,8 +116,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.printReportTable({
       title: `${course.subject_name} — Student Results`,
       subtitle: `Generated ${date}. Results listed: ${rows.length}.`,
-      headings: ['Index Number', 'Student Name', 'Result', 'Date'],
-      colWidths: [0.24, 0.34, 0.26, 0.16],
+      headings: ['Student Name', 'Index Number', 'Result', 'Date'],
+      colWidths: [0.34, 0.24, 0.26, 0.16],
       rows
     });
   };
