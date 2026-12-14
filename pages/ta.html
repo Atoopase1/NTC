@@ -43,7 +43,10 @@
     </section>
 
     <section id="resSection" hidden>
-      <h2>Mock exam results <small id="resMode"></small></h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+        <h2 style="margin:0;">Mock exam results <small id="resMode"></small></h2>
+        <button type="button" class="btn btn-outline btn-sm" id="printTaResultsBtn" hidden>Print Results</button>
+      </div>
       <div id="resList"></div>
     </section>
 
@@ -59,7 +62,9 @@
   </main>
   <script src="../js/supabase.js?v=6"></script>
   <script src="../js/attendance-assist.js?v=1"></script>
-  <script src="../js/ta.js?v=2"></script>
+  <script src="../js/report-pdf.js?v=3"></script>
+  <script src="../js/print-report.js?v=3"></script>
+  <script src="../js/ta.js?v=3"></script>
   <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');</script>
 </body>
 </html>

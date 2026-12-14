@@ -446,7 +446,8 @@
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <input type="text" id="marksStudentSearch" class="admin-input" placeholder="Search enrolled students..." style="max-width:260px;">
-          <div style="display:flex; gap:8px;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="printMarksModalBtn">Print Results</button>
             <button type="button" class="btn btn-outline btn-sm" id="finalizeAssessmentFromModalBtn" style="border-color:#d97706; color:#b45309;">Finalize &amp; Lock Results</button>
             <button type="button" class="btn btn-primary btn-sm" id="saveAllMarksBtn">Save All Marks</button>
           </div>
@@ -473,7 +474,9 @@
   <script src="../js/supabase.js"></script>
   <script src="../js/app.js?v=10"></script>
   <script src="../js/dashboard.js"></script>
-  <script src="../js/admin-exams.js?v=2"></script>
+  <script src="../js/report-pdf.js?v=3"></script>
+  <script src="../js/print-report.js?v=3"></script>
+  <script src="../js/admin-exams.js?v=3"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

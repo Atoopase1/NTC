@@ -314,7 +314,10 @@
                   ${s.academic_level ? ` (${esc(s.academic_level)})` : ''}
                 </div>
               </div>
-              ${bundle.restrictToLecturerCourses ? `<span class="badge badge-primary" style="align-self:center;">Scoped to Your Assigned Courses</span>` : `<span class="badge badge-success" style="align-self:center;">Centralized Academic Record</span>`}
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; align-self:center;">
+                ${bundle.restrictToLecturerCourses ? `<span class="badge badge-primary">Scoped to Your Assigned Courses</span>` : `<span class="badge badge-success">Centralized Academic Record</span>`}
+                ${typeof window.printReportTable === 'function' ? `<button type="button" class="btn btn-sm btn-outline pt-print-profile-btn">Print Results</button>` : ''}
+              </div>
             </div>
 
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:10px;">
@@ -492,6 +495,36 @@
         container.querySelectorAll('.pt-tab-btn').forEach(btn => {
           btn.onclick = () => { state.activeTab = btn.dataset.tab; draw(); };
         });
+        const printBtn = container.querySelector('.pt-print-profile-btn');
+        if (printBtn) {
+          printBtn.onclick = () => {
+            const index = s.index_number || 'N/A';
+            const name = s.full_name || s.email || 'Student';
+            const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+            const rows = filteredAssessments.length
+              ? filteredAssessments.map(a => {
+                  const gi = getGradeInfo(a.percentage);
+                  const grade = a.grade || gi.grade;
+                  const label = a.title && a.title !== a.course_name
+                    ? `${a.course_name} — ${a.title}`
+                    : a.course_name;
+                  return [
+                    index,
+                    name,
+                    label,
+                    `${a.marks_obtained}/${a.max_marks} (${a.percentage}%${grade && grade !== '—' ? ' - ' + grade : ''})`
+                  ];
+                })
+              : [[index, name, 'No results recorded']];
+            window.printReportTable({
+              title: `Student Results — ${name}`,
+              subtitle: `Index Number: ${index} | Generated ${date}`,
+              headings: ['Index Number', 'Student Name', 'Course / Assessment', 'Result'],
+              colWidths: [0.22, 0.26, 0.28, 0.24],
+              rows
+            });
+          };
+        }
       }
 
       draw();

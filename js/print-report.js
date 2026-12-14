@@ -83,4 +83,43 @@
     document.addEventListener('keydown', cleanup, true);
     window.print();
   };
+
+  // Shared helper for printing tabular reports (HTML print + iOS PWA PDF).
+  window.printReportTable = ({ title, subtitle = '', headings = [], rows = [], colWidths }) => {
+    const esc = window.escapePrintHtml;
+    const colCount = Math.max(headings.length, 1);
+    const fractions = Array.isArray(colWidths) && colWidths.length === colCount
+      ? colWidths
+      : (colCount === 4 ? [0.36, 0.24, 0.24, 0.16] : headings.map(() => 1 / colCount));
+
+    const headerHtml = headings.map((h, i) =>
+      `<th style="width:${(fractions[i] * 100).toFixed(2)}%;">${esc(h)}</th>`
+    ).join('');
+
+    const bodyHtml = rows.map(row => `<tr>${row.map((cell, i) =>
+      `<td${i === row.length - 1 && row.length < colCount ? ` colspan="${colCount - row.length + 1}"` : ''}>${esc(cell)}</td>`
+    ).join('')}</tr>`).join('');
+
+    window.printReport({
+      title,
+      pdf: window.reportPdf?.table
+        ? () => window.reportPdf.table({ title, subtitle, headings, rows, colWidths: fractions })
+        : undefined,
+      html: `
+        <h1>${esc(title)}</h1>
+        ${subtitle ? `<p>${esc(subtitle)}</p>` : ''}
+        <table>
+          <thead><tr>${headerHtml}</tr></thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>`,
+      css: `
+        #printRoot h1 { font-size: 18pt; text-align: center; margin: 0 0 4pt; color: #000; }
+        #printRoot p { font-size: 10pt; text-align: center; margin: 0 0 12pt; color: #333; }
+        #printRoot table { width: calc(100% - 2px); margin: 0 auto; table-layout: fixed; border-collapse: collapse; font-size: 10.5pt; }
+        #printRoot th, #printRoot td { border: 1px solid #000; padding: 5pt 7pt; text-align: left; vertical-align: top; overflow-wrap: anywhere; color: #000; }
+        #printRoot th { background: #eee; font-weight: 700; }
+        #printRoot thead { display: table-header-group; }
+        #printRoot tr { break-inside: avoid; }`
+    });
+  };
 })();

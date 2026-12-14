@@ -35,7 +35,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   courses.forEach(c => $('taCourse').add(new Option(c.subject_name, c.subject_id)));
   $('taCourse').hidden = false;
 
-  let course, students = [], sessions = [];
+  let course, students = [], sessions = [], courseResults = [];
   const subject = () => ({ p_subject_id: course.subject_id });
 
   // ── Attendance ──────────────────────────────
@@ -89,6 +89,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ── Mock results ────────────────────────────
   const loadResults = async () => {
     const rows = await rpc('ta_course_results', subject());
+    courseResults = rows;
+    const printBtn = $('printTaResultsBtn');
+    if (printBtn) printBtn.hidden = !rows.length;
     const canEdit = course.can_edit_results;
     $('resMode').textContent = canEdit ? '' : '(read-only)';
     $('resList').innerHTML = rows.map(r => `
@@ -97,6 +100,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? `<span><input type="number" min="0" max="${esc(r.total)}" value="${esc(r.score)}" aria-label="Score"> / ${esc(r.total)}
            <button type="button" class="btn btn-outline btn-sm" data-result="${esc(r.result_id)}">Save</button></span>`
         : `<strong>${esc(r.score)} / ${esc(r.total)} (${esc(r.percentage)}%)</strong>`}</div>`).join('') || '<p>No results yet.</p>';
+  };
+  $('printTaResultsBtn').onclick = () => {
+    if (!course || !courseResults.length) { say('No results to print yet.'); return; }
+    const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const rows = courseResults.map(r => {
+      const grade = window.PrepTrackGrade ? ` - ${window.PrepTrackGrade.getGrade(Number(r.percentage))}` : '';
+      return [
+        r.index_number || 'N/A',
+        r.full_name || 'Student',
+        `${r.score} / ${r.total} (${r.percentage}%${grade})`,
+        r.created_at ? new Date(r.created_at).toLocaleDateString('en-GB') : 'N/A'
+      ];
+    });
+    window.printReportTable({
+      title: `${course.subject_name} — Student Results`,
+      subtitle: `Generated ${date}. Results listed: ${rows.length}.`,
+      headings: ['Index Number', 'Student Name', 'Result', 'Date'],
+      colWidths: [0.24, 0.34, 0.26, 0.16],
+      rows
+    });
   };
   $('resList').onclick = async e => {
     const button = e.target.closest('[data-result]');

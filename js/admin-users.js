@@ -41,6 +41,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   let allStudents = [];
   let allResults = [];
+  let allAssessmentScores = [];
   let allEnrollments = [];
   let allSubjects = [];
   let currentDisplayStudents = [];
@@ -94,14 +95,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   // ─── Load Stats & Students ────────────────────────────────────────────────────
+  const loadAssessmentScores = async () => {
+    try {
+      const { data, error } = await window.getSupabaseClient()
+        .from('student_assessment_scores')
+        .select('id, student_id, assessment_id, marks_obtained, percentage, grade, updated_at, course_assessments(id, title, subject_id, subject_name, assessment_type, max_marks, academic_year, semester, assessment_date)');
+      return error ? [] : (data || []);
+    } catch {
+      return [];
+    }
+  };
+
   const loadStudents = async () => {
     try {
-      const [studentsRes, resultsRes, enrollRes, subjRes, progRes] = await Promise.all([
+      const [studentsRes, resultsRes, enrollRes, subjRes, progRes, assessScores] = await Promise.all([
         window.supaDB.getAllStudents(),
         window.supaDB.getAllExamResults(),
         window.supaDB.getStudentCourseEnrollments(),
         window.supaDB.getSubjects(),
-        PT ? PT.load() : Promise.resolve({ rows: [], names: [] })
+        PT ? PT.load() : Promise.resolve({ rows: [], names: [] }),
+        loadAssessmentScores()
       ]);
       programmeRows = progRes.rows;
       programmeNames = progRes.names;
@@ -111,6 +124,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       allSubjects = Array.isArray(subjRes) ? subjRes : (subjRes?.data || []);
       allEnrollments = enrollRes.data || [];
       allResults = resultsRes.data || [];
+      allAssessmentScores = assessScores || [];
       let profiles = studentsRes.data || [];
 
       if (isScopedLecturer) {
@@ -603,59 +617,95 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ─── Print Logic ────────────────────────────────────────────────────────
   // currentDisplayStudents already reflects the search, filters and sort order.
   const printStudentReport = () => {
-    const esc = window.escapePrintHtml;
+    const selectedCourseId = selected('filterCourseSelect');
+    const selectedCourseObj = selectedCourseId ? allSubjects.find(s => String(s.id) === String(selectedCourseId)) : null;
+    const selectedCourseName = selectedCourseObj ? String(selectedCourseObj.name || '').trim().toLowerCase() : '';
+    const selectedYear = selected('filterYearSelect');
+    const assignedIds = new Set((accessContext.assignedSubjectIds || []).map(String));
+    const assignedNames = new Set((accessContext.assignedSubjectNames || []).map(n => String(n).trim().toLowerCase()));
+
+    const matchesScope = (subjectId, subjectName, academicYear) => {
+      const cleanName = String(subjectName || '').trim().toLowerCase();
+      if (isScopedLecturer) {
+        const idOk = subjectId && assignedIds.has(String(subjectId));
+        const nameOk = cleanName && assignedNames.has(cleanName);
+        if (!idOk && !nameOk) return false;
+      }
+      if (selectedCourseId) {
+        const idMatch = subjectId && String(subjectId) === String(selectedCourseId);
+        const nameMatch = selectedCourseName && cleanName === selectedCourseName;
+        if (!idMatch && !nameMatch) return false;
+      }
+      if (selectedYear && academicYear && academicYear !== selectedYear) return false;
+      return true;
+    };
+
+    const assessmentByStudent = new Map();
+    allAssessmentScores.forEach(sc => {
+      const sid = String(sc.student_id || '');
+      if (!sid) return;
+      if (!assessmentByStudent.has(sid)) assessmentByStudent.set(sid, []);
+      assessmentByStudent.get(sid).push(sc);
+    });
+
     const rows = []; // shared by the printed table and the PDF
-
     currentDisplayStudents.forEach(student => {
-      const name = student.full_name || student.email || 'Unknown';
       const index = student.index_number || 'N/A';
-      const results = [...(student.userResults || [])]
-        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      const name = student.full_name || student.email || 'Unknown';
+      const items = [];
 
-      if (results.length === 0) {
-        rows.push([name, index, 'No exams taken']);
+      (student.userResults || []).forEach(r => {
+        if (!matchesScope(null, r.subject, null)) return;
+        const pct = Number(r.percentage || 0);
+        const grade = window.PrepTrackGrade ? ` - ${window.PrepTrackGrade.getGrade(pct)}` : '';
+        items.push({
+          date: new Date(r.created_at || 0).getTime(),
+          label: r.subject || 'Exam',
+          result: `${r.score}/${r.total} (${pct.toFixed(1)}%${grade})`
+        });
+      });
+
+      (assessmentByStudent.get(String(student.id)) || []).forEach(sc => {
+        const ca = sc.course_assessments || {};
+        if (!matchesScope(ca.subject_id, ca.subject_name, ca.academic_year)) return;
+        const max = Number(ca.max_marks || 100);
+        const pct = sc.percentage !== null && sc.percentage !== undefined
+          ? Number(sc.percentage)
+          : (max ? Math.round((Number(sc.marks_obtained) / max) * 1000) / 10 : 0);
+        const grade = sc.grade || (window.PrepTrackGrade ? window.PrepTrackGrade.getGrade(pct) : '');
+        const label = [ca.subject_name || 'Course', ca.title].filter(Boolean).join(' — ');
+        items.push({
+          date: new Date(ca.assessment_date || sc.updated_at || 0).getTime(),
+          label,
+          result: `${sc.marks_obtained}/${max} (${pct.toFixed(1)}%${grade ? ' - ' + grade : ''})`
+        });
+      });
+
+      items.sort((a, b) => b.date - a.date);
+      if (items.length === 0) {
+        rows.push([index, name, 'No results recorded']);
         return;
       }
-      results.forEach(r => {
-        rows.push([name, index, `${parseFloat(r.percentage).toFixed(1)}% (${r.score}/${r.total})`, r.time_used || 'N/A']);
+      items.forEach(item => {
+        rows.push([index, name, item.label, item.result]);
       });
     });
 
     if (rows.length === 0) rows.push(['No students found.']);
 
-    // A short row stretches its last cell across the remaining columns.
-    const tableRows = rows.map(row => `<tr>${row.map((cell, i) =>
-      `<td${i === row.length - 1 && row.length < 4 ? ` colspan="${5 - row.length}"` : ''}>${esc(cell)}</td>`
-    ).join('')}</tr>`).join('');
-
     const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const scopeParts = [
+      `Generated ${date}`,
+      `Students listed: ${currentDisplayStudents.length}`,
+      selectedCourseObj ? `Course: ${selectedCourseObj.name}` : ''
+    ].filter(Boolean);
 
-    window.printReport({
+    window.printReportTable({
       title: 'Student Results Report',
-      pdf: () => window.reportPdf.table({
-        title: 'Student Results Report',
-        subtitle: `Generated ${date}. Students listed: ${currentDisplayStudents.length}.`,
-        headings: ['Student Name', 'Index Number', 'Score', 'Time Used'],
-        rows
-      }),
-      html: `
-        <h1>Student Results Report</h1>
-        <p>Generated ${date}. Students listed: ${currentDisplayStudents.length}.</p>
-        <table>
-          <thead><tr><th>Student Name</th><th>Index Number</th><th>Score</th><th>Time Used</th></tr></thead>
-          <tbody>${tableRows}</tbody>
-        </table>`,
-      css: `
-        #printRoot h1 { font-size: 18pt; text-align: center; margin: 0 0 4pt; color: #000; }
-        #printRoot p { font-size: 10pt; text-align: center; margin: 0 0 12pt; color: #333; }
-        #printRoot table { width: calc(100% - 2px); margin: 0 auto; table-layout: fixed; border-collapse: collapse; font-size: 11pt; }
-        #printRoot th, #printRoot td { border: 1px solid #000; padding: 5pt 7pt; text-align: left; vertical-align: top; overflow-wrap: anywhere; color: #000; }
-        #printRoot th { background: #eee; font-weight: 700; }
-        #printRoot th:nth-child(1) { width: 36%; }
-        #printRoot th:nth-child(2) { width: 24%; }
-        #printRoot th:nth-child(3) { width: 24%; }
-        #printRoot thead { display: table-header-group; }
-        #printRoot tr { break-inside: avoid; }`
+      subtitle: scopeParts.join('. ') + '.',
+      headings: ['Index Number', 'Student Name', 'Course / Assessment', 'Result'],
+      colWidths: [0.22, 0.28, 0.27, 0.23],
+      rows
     });
   };
   document.getElementById('printBtn')?.addEventListener('click', printStudentReport);

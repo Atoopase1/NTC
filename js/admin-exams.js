@@ -613,7 +613,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const comment = existing ? (existing.lecturer_comment || '') : '';
 
         return `
-          <tr data-student-id="${esc(st.id)}" data-search="${esc((st.full_name || '') + ' ' + (st.index_number || '') + ' ' + (st.email || '')).toLowerCase()}">
+          <tr data-student-id="${esc(st.id)}" data-student-name="${esc(st.full_name || 'Student')}" data-index-number="${esc(st.index_number || 'N/A')}" data-search="${esc((st.full_name || '') + ' ' + (st.index_number || '') + ' ' + (st.email || '')).toLowerCase()}">
             <td>${idx + 1}</td>
             <td><strong>${esc(st.full_name || 'Student')}</strong><div style="font-size:11px;color:var(--text-light);">${esc(st.email || '')}</div></td>
             <td>${esc(st.index_number || 'N/A')}</td>
@@ -698,6 +698,37 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('finalizeAssessmentFromModalBtn')?.addEventListener('click', () => {
     if (activeMarksAssessment) finalizeAssessmentAction(activeMarksAssessment.id);
+  });
+
+  document.getElementById('printMarksModalBtn')?.addEventListener('click', () => {
+    if (!activeMarksAssessment) return;
+    const trList = Array.from(document.querySelectorAll('#marksEntryTableBody tr[data-student-id]'))
+      .filter(tr => tr.style.display !== 'none');
+    if (!trList.length) {
+      window.showToast?.('No student results to print.', 'warning');
+      return;
+    }
+    const max = Number(activeMarksAssessment.max_marks || 100);
+    const rows = trList.map(tr => {
+      const indexNo = tr.dataset.indexNumber || 'N/A';
+      const name = tr.dataset.studentName || 'Student';
+      const rawVal = tr.querySelector('.marks-input')?.value.trim() || '';
+      if (rawVal === '') return [indexNo, name, 'Not graded', '—'];
+      const num = parseFloat(rawVal);
+      if (isNaN(num)) return [indexNo, name, rawVal, '—'];
+      const pct = max ? Math.round((num / max) * 1000) / 10 : 0;
+      const grade = window.PrepTrackGrade ? window.PrepTrackGrade.getGrade(pct) : '—';
+      return [indexNo, name, `${num}/${max} (${pct}%)`, grade];
+    });
+    const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const title = `${activeMarksAssessment.subject_name || 'Course'} — ${activeMarksAssessment.title || 'Assessment Results'}`;
+    window.printReportTable({
+      title,
+      subtitle: `Generated ${date}. Max Marks: ${max}. Students listed: ${rows.length}.`,
+      headings: ['Index Number', 'Student Name', 'Result', 'Grade'],
+      colWidths: [0.24, 0.36, 0.26, 0.14],
+      rows
+    });
   });
 
   // ─── Init ────────────────────────────────────────────────────────────────────

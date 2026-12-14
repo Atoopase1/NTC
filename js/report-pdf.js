@@ -76,9 +76,12 @@
   };
 
   // A4 portrait table. A short row stretches its last cell across the rest.
-  const table = ({ title, subtitle, headings, rows }) => {
+  const table = ({ title, subtitle, headings, rows, colWidths }) => {
     const W = 595, H = 842, M = 34, LINE = 13, PAD = 5;
-    const widths = [0.36, 0.24, 0.24, 0.16].map(f => f * (W - M * 2));
+    const fractions = Array.isArray(colWidths) && colWidths.length === headings.length
+      ? colWidths
+      : (headings.length === 4 ? [0.36, 0.24, 0.24, 0.16] : headings.map(() => 1 / Math.max(headings.length, 1)));
+    const widths = fractions.map(f => f * (W - M * 2));
     const pages = [];
     let ctx, y;
 
