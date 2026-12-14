@@ -505,7 +505,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function loadLecturersAndCourses() {
     const loading = document.getElementById('lecturersLoading');
     const empty = document.getElementById('lecturersEmpty');
-    const tbodyLec = document.getElementById('lecturersTableBody');
     if (loading) loading.style.display = 'block';
     if (empty) empty.style.display = 'none';
 
@@ -553,70 +552,100 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  function lecturerInitials(name) {
+    const parts = String(name || 'L').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
   function renderLecturersTable(list) {
-    const tbodyLec = document.getElementById('lecturersTableBody');
+    const container = document.getElementById('lecturersDirectory');
     const empty = document.getElementById('lecturersEmpty');
-    if (!tbodyLec) return;
+    if (!container) return;
 
     if (!list || list.length === 0) {
-      tbodyLec.innerHTML = '';
+      container.innerHTML = '';
       if (empty) empty.style.display = 'block';
       return;
     }
     if (empty) empty.style.display = 'none';
 
-    tbodyLec.innerHTML = list.map(lec => {
+    const editIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+    const removeIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+    container.innerHTML = list.map(lec => {
       const assignments = (lec.assignments || []).filter(a => a.is_active !== false);
       const coursesHtml = assignments.length === 0
-        ? '<span style="color:var(--text-light);font-size:12px;">No courses assigned yet</span>'
-        : assignments.map(a => {
+        ? '<div class="lecturer-courses-empty">No courses assigned yet</div>'
+        : `<div class="course-cubes-grid">${assignments.map(a => {
             const cName = a.subjects ? a.subjects.name : 'Course';
+            const prog = a.programme || 'General';
+            const level = a.academic_level || 'All Levels';
+            const term = [a.semester, a.academic_year].filter(Boolean).join(' \u2022 ');
             return `
-              <div style="display:inline-flex; align-items:center; gap:6px; padding:4px 8px; margin:2px; border-radius:6px; background:var(--primary-ghost, rgba(37,99,235,0.08)); border:1px solid var(--border); font-size:12px;">
-                <div>
-                  <strong>${escHtml(cName)}</strong>
-                  <span style="color:var(--text-light);"> &bull; ${escHtml(a.programme || 'General')} (${escHtml(a.academic_level || 'All Levels')}) &bull; ${escHtml(a.semester)} ${escHtml(a.academic_year)}</span>
+              <div class="course-cube">
+                <div class="course-cube-top">
+                  <div class="course-cube-name">${escHtml(cName)}</div>
+                  <div class="course-cube-actions">
+                    <button type="button" class="course-cube-btn btn-edit-assign" data-assign-id="${escHtml(a.id)}" data-lecturer-id="${escHtml(lec.user_id)}" title="Edit assignment" aria-label="Edit assignment">${editIcon}</button>
+                    <button type="button" class="course-cube-btn danger btn-remove-assign" data-assign-id="${escHtml(a.id)}" title="Remove assignment" aria-label="Remove assignment">${removeIcon}</button>
+                  </div>
                 </div>
-                <button type="button" class="btn-edit-assign" data-assign-id="${escHtml(a.id)}" data-lecturer-id="${escHtml(lec.user_id)}" title="Edit assignment" style="border:none;background:none;cursor:pointer;color:var(--primary);font-weight:700;">&#9998;</button>
-                <button type="button" class="btn-remove-assign" data-assign-id="${escHtml(a.id)}" title="Remove assignment" style="border:none;background:none;cursor:pointer;color:var(--danger);font-weight:700;">&times;</button>
+                <div class="course-cube-meta">
+                  <div class="course-cube-tags">
+                    <span class="course-cube-prog" title="${escHtml(prog)}">${escHtml(prog)}</span>
+                    <span class="course-cube-level">${escHtml(level)}</span>
+                  </div>
+                  ${term ? `<div class="course-cube-term">${escHtml(term)}</div>` : ''}
+                </div>
               </div>
             `;
-          }).join('');
+          }).join('')}</div>`;
 
       const statusBadge = lec.is_active
-        ? '<span class="badge badge-success">Active</span>'
-        : '<span class="badge badge-danger">Suspended</span>';
+        ? '<span class="lecturer-status-badge active">Active</span>'
+        : '<span class="lecturer-status-badge suspended">Suspended</span>';
+      const metaParts = [lec.email, lec.phone, lec.department].filter(Boolean).map(escHtml).join(' &bull; ');
 
       return `
-        <tr>
-          <td><strong>${escHtml(lec.staff_id)}</strong></td>
-          <td>
-            <div style="font-weight:700;">${escHtml(lec.title ? lec.title + ' ' : '')}${escHtml(lec.full_name)}</div>
-            <div style="font-size:12px; color:var(--text-light);">${escHtml(lec.email)}${lec.phone ? ' &bull; ' + escHtml(lec.phone) : ''}</div>
-            ${lec.department ? `<div style="font-size:11px; color:var(--text-light);">${escHtml(lec.department)}</div>` : ''}
-          </td>
-          <td>${coursesHtml}</td>
-          <td>${statusBadge}</td>
-          <td>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <article class="lecturer-card">
+          <div class="lecturer-card-header">
+            <div class="lecturer-card-identity">
+              <div class="lecturer-avatar" aria-hidden="true">${escHtml(lecturerInitials(lec.full_name))}</div>
+              <div class="lecturer-card-info">
+                <div class="lecturer-card-title-row">
+                  <span class="lecturer-card-name">${escHtml(lec.title ? lec.title + ' ' : '')}${escHtml(lec.full_name)}</span>
+                  <span class="lecturer-staff-chip">${escHtml(lec.staff_id)}</span>
+                  ${statusBadge}
+                </div>
+                ${metaParts ? `<div class="lecturer-card-meta">${metaParts}</div>` : ''}
+              </div>
+            </div>
+            <div class="lecturer-card-actions">
               <button type="button" class="btn btn-sm btn-primary btn-assign-for-lec" data-user-id="${escHtml(lec.user_id)}">+ Course</button>
               <button type="button" class="btn btn-sm btn-outline btn-edit-lec" data-user-id="${escHtml(lec.user_id)}">Edit</button>
-              <button type="button" class="btn btn-sm btn-outline btn-toggle-lec" data-user-id="${escHtml(lec.user_id)}" data-active="${lec.is_active ? '1' : '0'}" style="border-color:${lec.is_active ? 'var(--danger)' : 'var(--success)'}; color:${lec.is_active ? 'var(--danger)' : 'var(--success)'};">
+              <button type="button" class="btn btn-sm btn-outline btn-toggle-lec" data-user-id="${escHtml(lec.user_id)}" data-active="${lec.is_active ? '1' : '0'}" style="border-color:${lec.is_active ? 'var(--danger)' : 'var(--logo-green)'}; color:${lec.is_active ? 'var(--maroon-text)' : 'var(--logo-green-text)'};">
                 ${lec.is_active ? 'Suspend' : 'Reactivate'}
               </button>
             </div>
-          </td>
-        </tr>
+          </div>
+          <div class="lecturer-card-body">
+            <div class="lecturer-courses-bar">
+              <span class="lecturer-courses-label">Assigned Courses (${assignments.length})</span>
+            </div>
+            ${coursesHtml}
+          </div>
+        </article>
       `;
     }).join('');
 
-    tbodyLec.querySelectorAll('.btn-assign-for-lec').forEach(b => {
+    container.querySelectorAll('.btn-assign-for-lec').forEach(b => {
       b.onclick = () => openAssignModal(b.dataset.userId, null);
     });
-    tbodyLec.querySelectorAll('.btn-edit-assign').forEach(b => {
+    container.querySelectorAll('.btn-edit-assign').forEach(b => {
       b.onclick = () => openAssignModal(b.dataset.lecturerId, b.dataset.assignId);
     });
-    tbodyLec.querySelectorAll('.btn-remove-assign').forEach(b => {
+    container.querySelectorAll('.btn-remove-assign').forEach(b => {
       b.onclick = async () => {
         if (!confirm('Remove this course assignment from the lecturer?')) return;
         const { error } = await window.supaDB.removeLecturerAssignment(b.dataset.assignId);
@@ -625,10 +654,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         loadLecturersAndCourses();
       };
     });
-    tbodyLec.querySelectorAll('.btn-edit-lec').forEach(b => {
+    container.querySelectorAll('.btn-edit-lec').forEach(b => {
       b.onclick = () => openEditLecturerModal(b.dataset.userId);
     });
-    tbodyLec.querySelectorAll('.btn-toggle-lec').forEach(b => {
+    container.querySelectorAll('.btn-toggle-lec').forEach(b => {
       b.onclick = async () => {
         const nextActive = b.dataset.active !== '1';
         if (!nextActive && !confirm('Suspend this lecturer? They will lose portal access until reactivated.')) return;
