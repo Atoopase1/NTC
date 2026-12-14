@@ -51,8 +51,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   let lecturersAvailable = false;
   let studentFilters = null;
   const PT = window.PrepTrackProgrammes;
-  const canManageProgrammes = Boolean(accessContext.isSuperAdmin ||
-    (accessContext.isAdmin && (window.hasAdminPermission ? window.hasAdminPermission('manage_students') : true)));
+  // Only the super admin creates, renames or deletes programmes. Everyone else just picks from the list.
+  const canManageProgrammes = Boolean(accessContext.isSuperAdmin);
+  let programmeCounts = new Map(); // programme id -> { students, assignments }
 
   // ─── Lecturer directory for the filters ──────────────────────────────────────
   // Only the super admin may read the assignment table. Other admins use the same
@@ -686,15 +687,20 @@ document.addEventListener('DOMContentLoaded', async () => {
       programmeListEl.innerHTML = '<div class="empty-state">Programmes are not set up yet. Run database/programmes_migration.sql in Supabase.</div>';
       return;
     }
-    const counts = new Map((usage.data || []).map(u => [u.programme_id, Number(u.students) || 0]));
+    programmeCounts = new Map((usage.data || []).map(u => [u.programme_id, {
+      students: Number(u.students) || 0,
+      assignments: Number(u.assignments) || 0
+    }]));
     programmeListEl.innerHTML = rows.length ? rows.map(r => {
-      const n = counts.get(r.id) || 0;
+      const c = programmeCounts.get(r.id) || { students: 0, assignments: 0 };
+      const n = c.students;
+      const extra = c.assignments ? ` &bull; ${c.assignments} lecturer assignment${c.assignments === 1 ? '' : 's'}` : '';
       return `
         <div class="prog-row" data-id="${esc(r.id)}">
-          <div><strong>${esc(r.name)}</strong><small>${n} student${n === 1 ? '' : 's'}</small></div>
+          <div><strong>${esc(r.name)}</strong><small>${n} student${n === 1 ? '' : 's'}${extra}</small></div>
           <div class="prog-actions">
             <button type="button" class="btn btn-sm btn-outline" data-act="rename">Rename</button>
-            <button type="button" class="btn btn-sm btn-outline" data-act="delete" style="color:var(--danger);border-color:var(--danger);" ${n ? 'disabled title="Move these students to another programme first"' : ''}>Delete</button>
+            <button type="button" class="btn btn-sm btn-outline" data-act="delete" style="color:var(--danger);border-color:var(--danger);">Delete</button>
           </div>
         </div>`;
     }).join('') : '<div class="empty-state">No programmes yet. Add the first one above.</div>';
@@ -761,12 +767,38 @@ document.addEventListener('DOMContentLoaded', async () => {
         toast('Programme renamed. Students in it were updated.', 'success');
         await refreshProgrammes({ reloadStudents: true });
       } else if (btn.dataset.act === 'delete') {
-        if (!confirm(`Delete the programme "${current.name}"?`)) return;
+        // Inline confirmation (no browser pop-up, which can be blocked on phones).
+        const c = programmeCounts.get(id) || { students: 0, assignments: 0 };
+        const others = programmeRows.filter(r => r.id !== id);
+        row.classList.add('prog-confirm');
+        if (!c.students && !c.assignments) {
+          row.innerHTML = `
+            <p>Delete <strong>${esc(current.name)}</strong>? Nobody is using it.</p>
+            <div class="prog-actions">
+              <button type="button" class="btn btn-sm btn-primary" data-act="confirm-delete" style="background:var(--danger);border-color:var(--danger);">Yes, delete</button>
+              <button type="button" class="btn btn-sm btn-outline" data-act="cancel-rename">Cancel</button>
+            </div>`;
+        } else {
+          row.innerHTML = `
+            <p><strong>${esc(current.name)}</strong> is used by ${c.students} student${c.students === 1 ? '' : 's'}${c.assignments ? ` and ${c.assignments} lecturer assignment${c.assignments === 1 ? '' : 's'}` : ''}. Choose where they should go before it is deleted:</p>
+            <select class="admin-input" id="progMoveTo" aria-label="Move to programme">
+              ${others.map(o => `<option value="${esc(o.id)}">Move to: ${esc(o.name)}</option>`).join('')}
+              <option value="">${c.students ? 'Leave students without a programme' : 'Set assignments to General'}</option>
+            </select>
+            <div class="prog-actions">
+              <button type="button" class="btn btn-sm btn-primary" data-act="confirm-delete" style="background:var(--danger);border-color:var(--danger);">Move &amp; delete</button>
+              <button type="button" class="btn btn-sm btn-outline" data-act="cancel-rename">Cancel</button>
+            </div>`;
+        }
+      } else if (btn.dataset.act === 'confirm-delete') {
+        const moveSel = row.querySelector('#progMoveTo');
+        const moveTo = moveSel && moveSel.value ? moveSel.value : null;
+        const clear = Boolean(moveSel && !moveSel.value);
         btn.disabled = true;
-        const { error } = await window.supaDB.deleteProgramme(id);
+        const { error } = await window.supaDB.deleteProgramme(id, { moveTo, clear });
         if (error) { btn.disabled = false; return toast(error.message, 'error'); }
         toast('Programme deleted.', 'success');
-        await refreshProgrammes();
+        await refreshProgrammes({ reloadStudents: true });
       }
     });
   }

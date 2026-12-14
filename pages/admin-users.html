@@ -117,7 +117,10 @@
     .prog-list { display: flex; flex-direction: column; gap: 6px; }
     .prog-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--text-sm); }
     .prog-row input { flex: 1; min-width: 140px; }
-    .prog-row .prog-actions { display: flex; gap: 6px; }
+    .prog-row .prog-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .prog-row.prog-confirm { flex-direction: column; align-items: stretch; border-color: var(--danger); background: rgba(244,63,94,0.05); }
+    .prog-row.prog-confirm p { margin: 0; line-height: 1.45; }
+    .prog-row.prog-confirm select { width: 100%; }
     /* Block badge */
     .badge-blocked {
       display: inline-flex; align-items: center; gap: 4px;
@@ -305,7 +308,7 @@
       </div>
 
       <!-- Students Table -->
-      <div class="admin-card reveal delay-2">
+      <div class="admin-card">
         <div class="admin-table-container">
           <table class="admin-table">
             <thead>
@@ -400,7 +403,7 @@
       <div class="results-modal-header">
         <div>
           <div class="results-modal-title" id="programmesTitle">Programmes</div>
-          <div style="font-size:var(--text-sm);color:var(--text-light);">Students choose their programme from this list. Only admins can add or change programmes.</div>
+          <div style="font-size:var(--text-sm);color:var(--text-light);">Students choose their programme from this list, and lecturers are assigned to these programmes. Only the super admin can add, rename or delete programmes.</div>
         </div>
         <button class="modal-close-btn" id="closeProgrammesModal" aria-label="Close">&times;</button>
       </div>
@@ -450,7 +453,7 @@
 
   <script src="../js/supabase.js"></script>
   <script src="../js/supabase-attendance.js"></script>
-  <script src="../js/app.js?v=9"></script>
+  <script src="../js/app.js?v=10"></script>
   <script src="../js/dashboard.js"></script>
   <script src="../js/academic-profile.js?v=1"></script>
   <script src="../js/report-pdf.js?v=2"></script>
@@ -458,7 +461,7 @@
   <script src="../js/programmes.js?v=1"></script>
   <script src="../js/ta-manage.js?v=2"></script>
   <script src="../js/student-filters.js?v=1"></script>
-  <script src="../js/admin-users.js?v=7"></script>
+  <script src="../js/admin-users.js?v=8"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

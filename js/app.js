@@ -679,8 +679,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // === Intersection Observer for scroll animations ===
   const revealElements = document.querySelectorAll('.reveal, .reveal-left, .reveal-right');
 
+  // threshold 0: an element taller than the screen (e.g. a table with hundreds of
+  // rows) can never be "10% visible", so it used to stay invisible and look like
+  // a huge empty space. Reveal as soon as any part of it enters the view.
   const revealOptions = {
-    threshold: 0.1,
+    threshold: 0,
     rootMargin: "0px 0px -50px 0px"
   };
 

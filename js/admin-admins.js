@@ -861,7 +861,24 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Course Assignment Modal handlers
   const assignCourseModal = document.getElementById('assignCourseModal');
-  function openAssignModal(lecturerUserId, assignmentId) {
+  // Programmes come from the list the super admin manages (Manage Students > Programmes).
+  async function fillAssignProgrammes(selected) {
+    const sel = document.getElementById('assignProgramme');
+    if (!sel) return;
+    const PT = window.PrepTrackProgrammes;
+    let names = [];
+    try { names = PT ? (await PT.load()).names : []; } catch (e) { names = []; }
+    const wanted = String(selected || 'General').trim() || 'General';
+    const list = names.filter(n => n.toLowerCase() !== 'general');
+    sel.innerHTML = ['General', ...list].map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
+    if (![...sel.options].some(o => o.value.toLowerCase() === wanted.toLowerCase())) {
+      sel.add(new Option(`${wanted} (not in list)`, wanted));
+    }
+    const match = [...sel.options].find(o => o.value.toLowerCase() === wanted.toLowerCase());
+    sel.value = match ? match.value : 'General';
+  }
+
+  async function openAssignModal(lecturerUserId, assignmentId) {
     if (!assignCourseModal) return;
     populateModalSelects();
     document.getElementById('assignEditId').value = assignmentId || '';
@@ -872,12 +889,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const a = lec && (lec.assignments || []).find(item => item.id === assignmentId);
       if (a) {
         document.getElementById('assignCourseSelect').value = a.subject_id;
-        document.getElementById('assignProgramme').value = a.programme || 'General';
         document.getElementById('assignAcademicLevel').value = a.academic_level || 'All Levels';
         document.getElementById('assignSemester').value = a.semester || 'Semester 1';
         document.getElementById('assignAcademicYear').value = a.academic_year || '2025/2026';
       }
     }
+    const editing = assignmentId && (allLecturers.find(l => l.user_id === lecturerUserId)?.assignments || []).find(item => item.id === assignmentId);
+    await fillAssignProgrammes(editing ? editing.programme : 'General');
     assignCourseModal.classList.add('active');
   }
   const openGlobalAssignBtn = document.getElementById('openAssignCourseGlobalBtn');
@@ -895,7 +913,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const fields = {
         lecturerUserId: document.getElementById('assignLecturerSelect').value,
         subjectId: document.getElementById('assignCourseSelect').value,
-        programme: document.getElementById('assignProgramme').value.trim() || 'General',
+        programme: (document.getElementById('assignProgramme').value || '').trim() || 'General',
         academicLevel: document.getElementById('assignAcademicLevel').value,
         semester: document.getElementById('assignSemester').value,
         academicYear: document.getElementById('assignAcademicYear').value.trim() || '2025/2026'

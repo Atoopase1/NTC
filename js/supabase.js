@@ -2510,9 +2510,13 @@ async function renameProgramme(id, name) {
   } catch (error) { return { data: null, error }; }
 }
 
-async function deleteProgramme(id) {
+async function deleteProgramme(id, opts = {}) {
   try {
-    const { error } = await supabaseClient.rpc('admin_delete_programme', { p_id: id });
+    const { error } = await supabaseClient.rpc('admin_delete_programme', {
+      p_id: id,
+      p_move_to: opts.moveTo || null,
+      p_clear: Boolean(opts.clear)
+    });
     if (error) throw error;
     return { error: null };
   } catch (error) { return { error }; }

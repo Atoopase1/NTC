@@ -439,7 +439,7 @@
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
               <div>
                 <label class="admin-label">Programme</label>
-                <input type="text" id="assignProgramme" class="admin-input" value="General" placeholder="e.g. BSc Computer Eng.">
+                <select id="assignProgramme" class="admin-input"><option value="General">General</option></select>
               </div>
               <div>
                 <label class="admin-label">Academic Level</label>
@@ -561,9 +561,10 @@
   </div>
   
   <script src="../js/supabase.js"></script>
-  <script src="../js/app.js?v=9"></script>
+  <script src="../js/programmes.js?v=1"></script>
+  <script src="../js/app.js?v=10"></script>
   <script src="../js/dashboard.js"></script>
-  <script src="../js/admin-admins.js?v=3"></script>
+  <script src="../js/admin-admins.js?v=4"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

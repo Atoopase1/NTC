@@ -21,6 +21,7 @@ All Supabase SQL files for the PrepTrack platform.
 | `profile_details_migration.sql` | **Student profile details** — adds phone, date of birth, index number, programme, level, title, surname, other names, gender, marital status, country, address and region to `profiles`. Safe to re-run. |
 | `student_lecturer_selection_migration.sql` | **Student lecturer selection** — adds the `student_lecturer_selections` table plus functions so students can choose their lecturers and only see those lecturers' study resources and attendance sessions. Run after `multi_lecturer_migration.sql` and `document_uploads_upgrade.sql`. Changes no existing table or policy. Safe to re-run. |
 | `programmes_migration.sql` | **Admin-managed programmes** — creates the `programmes` list, merges repeated spellings ("BSc Computer Eng" / "bsc computer eng ") into one, adds admin-only add/rename/delete functions, and makes students pick from the list. Run after `profile_details_migration.sql`. Safe to re-run. |
+| `programmes_super_admin_migration.sql` | **Programmes: super admin only + working delete** — run after `programmes_migration.sql`. Only the super admin can add/rename/delete programmes; deleting a programme that is in use lets you move its students and lecturer assignments to another programme; lecturer assignments must use a listed programme. Safe to re-run. |
 
 ## How to Apply
 
