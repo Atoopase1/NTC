@@ -28,6 +28,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   let currentUserId = null;
   let isAdmin = false;
 
+  function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, c => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+  }
+
+  function isVideoAutoplayOn() {
+    if (window.PrepTrackPrefs && typeof window.PrepTrackPrefs.isVideoAutoplayEnabled === 'function') {
+      return window.PrepTrackPrefs.isVideoAutoplayEnabled();
+    }
+    try {
+      const raw = localStorage.getItem('preptrack_accessibility_v1');
+      if (!raw) return true;
+      const parsed = JSON.parse(raw);
+      return parsed.videoAutoplay !== false;
+    } catch (e) {
+      return true;
+    }
+  }
+
   // Viewer Elements
   const modals = {
     image: document.getElementById('modalImage'),
@@ -45,6 +65,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
       if (modal) modal.classList.remove('active');
+      document.body.classList.remove('iv-modal-open');
       // Reset image panels when closing image viewer
       if (window._resetImagePanels) window._resetImagePanels();
       // Clear video container and stop playback
@@ -71,6 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           return;
         }
         activeModal.classList.remove('active');
+        document.body.classList.remove('iv-modal-open');
         if (window._resetImagePanels) window._resetImagePanels();
         const container = document.getElementById('videoPlayerContainer');
         if (container) container.innerHTML = '';
@@ -405,34 +427,52 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       else if (type === 'video') {
         const ytId = getYouTubeId(item.media_url);
+        const directVid = !ytId && isDirectVideo(item.media_url);
         const thumb = ytId ? `https://img.youtube.com/vi/${ytId}/maxresdefault.jpg` : 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800&q=80';
         const caption = (item.content || item.description || '').trim();
         // Store item safely in map — avoids apostrophe/special char issues in onclick
         window._videoUrlMap[item.id] = item;
-        
-        cardHtml = `
-          <div class="mat-card feed-item social-post" id="post-${item.id}" data-video-id="${item.id}" onclick="(function(el){var c=el.closest('[data-video-id]');var d=c&&window._videoUrlMap[c.dataset.videoId];if(d)openVideoModal(d);})(this)">
-            ${btnHtml}
-            <div class="feed-media-wrap post-image-wrapper">
-              <div class="mat-badge-top" style="position:absolute; top:12px; left:12px; z-index:10; background:rgba(0,0,0,0.6); padding:4px 8px; border-radius:4px; color:white; font-size:0.75rem; font-weight:600; display:flex; align-items:center; gap:4px; backdrop-filter:blur(4px);">
-                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg> Video
+
+        const mediaInner = directVid
+          ? `
+              <video class="feed-autoplay-video" data-video-post="${item.id}" src="${escapeHtml(item.media_url)}" muted playsinline loop preload="metadata"></video>
+              <div class="mat-play-btn feed-play-overlay" style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:10; width:48px; height:48px; background:rgba(0,0,0,0.45); backdrop-filter:blur(4px); border-radius:50%; display:flex; align-items:center; justify-content:center; color:white; pointer-events:none;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" style="margin-left:4px;"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
               </div>
+              <div class="feed-video-controls" onclick="event.stopPropagation()">
+                <button type="button" class="feed-video-ctrl-btn" title="Mute / Unmute" aria-label="Toggle sound" onclick="window.toggleFeedVideoMute('${item.id}', this)">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+                </button>
+              </div>
+            `
+          : `
               <div class="mat-play-btn" style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:10; width:48px; height:48px; background:rgba(255,255,255,0.2); backdrop-filter:blur(4px); border-radius:50%; display:flex; align-items:center; justify-content:center; color:white;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" style="margin-left:4px;"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
               </div>
-              <div class="post-img" style="position:absolute; inset:0; background-image: url('${thumb}'); background-size:cover; background-position:center; transition:transform 0.5s ease;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'"></div>
+              <div class="post-img" style="position:absolute; inset:0; background-image: url('${thumb}'); background-size:cover; background-position:center;"></div>
               <div style="position:absolute; inset:0; background:rgba(0,0,0,0.2); z-index:5; pointer-events:none;"></div>
+              ${ytId ? `<div class="feed-yt-mount" data-yt-id="${escapeHtml(ytId)}" data-video-post="${item.id}" style="display:none;"></div>` : ''}
+            `;
+        
+        cardHtml = `
+          <div class="mat-card feed-item social-post" id="post-${item.id}" data-video-id="${item.id}" data-autoplay-kind="${directVid ? 'direct' : (ytId ? 'youtube' : '')}" onclick="(function(el){var c=el.closest('[data-video-id]');var d=c&&window._videoUrlMap[c.dataset.videoId];if(d)openVideoModal(d);})(this)">
+            ${btnHtml}
+            <div class="feed-media-wrap post-image-wrapper">
+              <div class="mat-badge-top" style="position:absolute; top:12px; left:12px; z-index:12; background:rgba(0,0,0,0.6); padding:4px 8px; border-radius:4px; color:white; font-size:0.75rem; font-weight:600; display:flex; align-items:center; gap:4px; backdrop-filter:blur(4px);">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg> Video
+              </div>
+              ${mediaInner}
             </div>
             <div class="feed-content-wrap post-content-wrapper">
-              <h3 class="feed-title post-title">${item.title || item.subtopic}</h3>
+              <h3 class="feed-title post-title">${escapeHtml(item.title || item.subtopic)}</h3>
               <div class="mat-meta-row" style="margin-bottom:8px;flex-wrap:wrap;">
-                <span class="mat-meta-item">${item.subject || 'Resource'}</span>
+                <span class="mat-meta-item">${escapeHtml(item.subject || 'Resource')}</span>
                 ${categoryBadgeHtml}
                 ${yearBadgeHtml}
               </div>
               ${caption ? `
               <div class="feed-caption-row post-caption-row" style="margin-bottom:0;">
-                <span class="feed-caption-text post-caption-text" id="caption-${item.id}">${caption}</span>
+                <span class="feed-caption-text post-caption-text" id="caption-${item.id}">${escapeHtml(caption)}</span>
                 <button class="feed-more-btn post-more-btn" id="readmore-${item.id}" onclick="event.stopPropagation(); const d=window._videoUrlMap['${item.id}']; if(d) window.openVideoModal(d)" style="display:none;">More</button>
               </div>
               ` : ''}
@@ -448,13 +488,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         const driveDocType = item.drive_doc_type || (parsedDrive && parsedDrive.driveDocType) || 'pdf';
         const driveLabel = driveDocType === 'doc' ? 'Google Docs' : driveDocType === 'slides' ? 'Google Slides' : 'Drive PDF';
         const driveThumb = parsedDrive && parsedDrive.thumbnailUrl ? parsedDrive.thumbnailUrl : null;
+        const docDescription = (item.content || item.description || '').trim();
 
         const previewHtml = isDriveDoc
           ? `
             <div class="mat-pdf-preview mat-drive-preview" style="padding-top:0;">
               <div class="mat-drive-preview-badge">
                 <span class="mat-drive-type-chip">${driveLabel}</span>
-                ${driveThumb ? `<img class="mat-drive-thumb" src="${driveThumb}" alt="${item.title || 'Document preview'}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">` : ''}
+                ${driveThumb ? `<img class="mat-drive-thumb" src="${driveThumb}" alt="${escapeHtml(item.title || 'Document preview')}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">` : ''}
                 <div style="color:var(--primary);opacity:0.85;">
                   <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
                 </div>
@@ -473,14 +514,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             ${btnHtml}
             ${previewHtml}
             <div class="mat-pdf-info post-content-wrapper">
-              <h3 class="mat-pdf-title post-title">${item.title || item.subtopic}</h3>
+              <h3 class="mat-pdf-title post-title">${escapeHtml(item.title || item.subtopic)}</h3>
               <div class="mat-meta-row" style="flex-wrap:wrap;">
                 <span class="mat-meta-item"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg> ${isDriveDoc ? driveLabel : 'PDF'}</span>
                 ${!isDriveDoc ? '<span class="mat-meta-item page-count-span">...</span>' : ''}
-                ${item.subject ? `<span class="mat-meta-item">${item.subject}</span>` : ''}
+                ${item.subject ? `<span class="mat-meta-item">${escapeHtml(item.subject)}</span>` : ''}
                 ${categoryBadgeHtml}
                 ${yearBadgeHtml}
               </div>
+              ${docDescription ? `
+              <div class="post-caption-row mat-doc-desc-row" onclick="event.stopPropagation()">
+                <span class="post-caption-text" id="caption-${item.id}">${escapeHtml(docDescription)}</span>
+                <button type="button" class="post-more-btn" id="readmore-${item.id}" onclick="event.stopPropagation(); window.toggleDocCaption('${item.id}')" style="display:none;">More</button>
+              </div>
+              ` : ''}
               ${actionsHtml}
             </div>
           </div>
@@ -523,7 +570,104 @@ document.addEventListener('DOMContentLoaded', async () => {
     setTimeout(renderPdfThumbnails, 100);
     // Check captions for "Read More" button
     setTimeout(checkCaptions, 150);
+    // Attach scroll-based video autoplay observer
+    setupFeedVideoAutoplay();
   }
+
+  let feedVideoObserver = null;
+
+  function pauseFeedVideoCard(card) {
+    if (!card) return;
+    const vid = card.querySelector('video.feed-autoplay-video');
+    if (vid) {
+      try { vid.pause(); } catch (e) {}
+      const overlay = card.querySelector('.feed-play-overlay');
+      if (overlay) overlay.style.display = 'flex';
+    }
+    const ytMount = card.querySelector('.feed-yt-mount');
+    if (ytMount && ytMount.innerHTML) {
+      ytMount.innerHTML = '';
+      ytMount.style.display = 'none';
+    }
+  }
+
+  function pauseAllFeedVideos(exceptCard = null) {
+    document.querySelectorAll('.social-post[data-autoplay-kind]').forEach(card => {
+      if (card !== exceptCard) pauseFeedVideoCard(card);
+    });
+  }
+
+  function setupFeedVideoAutoplay() {
+    if (feedVideoObserver) {
+      feedVideoObserver.disconnect();
+      feedVideoObserver = null;
+    }
+    if (!isVideoAutoplayOn()) {
+      pauseAllFeedVideos();
+      return;
+    }
+
+    const videoCards = document.querySelectorAll('.social-post[data-autoplay-kind="direct"], .social-post[data-autoplay-kind="youtube"]');
+    if (!videoCards.length || typeof IntersectionObserver !== 'function') return;
+
+    feedVideoObserver = new IntersectionObserver((entries) => {
+      if (!isVideoAutoplayOn()) return;
+      entries.forEach(entry => {
+        const card = entry.target;
+        const kind = card.dataset.autoplayKind;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
+          pauseAllFeedVideos(card);
+          if (kind === 'direct') {
+            const vid = card.querySelector('video.feed-autoplay-video');
+            const overlay = card.querySelector('.feed-play-overlay');
+            if (vid) {
+              vid.play().then(() => {
+                if (overlay) overlay.style.display = 'none';
+              }).catch(() => {
+                if (overlay) overlay.style.display = 'flex';
+              });
+            }
+          } else if (kind === 'youtube') {
+            const ytMount = card.querySelector('.feed-yt-mount');
+            const ytId = ytMount && ytMount.dataset.ytId;
+            if (ytMount && ytId && !ytMount.innerHTML) {
+              ytMount.style.display = 'block';
+              ytMount.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(ytId)}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen title="Video preview"></iframe>`;
+            }
+          }
+        } else {
+          pauseFeedVideoCard(card);
+        }
+      });
+    }, { threshold: [0.2, 0.55, 0.75] });
+
+    videoCards.forEach(card => feedVideoObserver.observe(card));
+  }
+
+  window.addEventListener('preptrack:prefs-changed', () => {
+    setupFeedVideoAutoplay();
+  });
+
+  window.toggleFeedVideoMute = (postId, btn) => {
+    const card = document.getElementById(`post-${postId}`);
+    const vid = card && card.querySelector('video.feed-autoplay-video');
+    if (!vid) return;
+    vid.muted = !vid.muted;
+    if (!vid.muted && vid.paused) vid.play().catch(() => {});
+    if (btn) {
+      btn.innerHTML = vid.muted
+        ? '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
+    }
+  };
+
+  window.toggleDocCaption = (postId) => {
+    const captionEl = document.getElementById(`caption-${postId}`);
+    const btn = document.getElementById(`readmore-${postId}`);
+    if (!captionEl) return;
+    const isExpanded = captionEl.classList.toggle('expanded');
+    if (btn) btn.textContent = isExpanded ? 'Less' : 'More';
+  };
 
   // --- PDF Thumbnail Rendering ---
   async function renderPdfThumbnails() {
@@ -571,15 +715,29 @@ document.addEventListener('DOMContentLoaded', async () => {
   let currentImageGallery = [];
   let currentImageIndex = -1;
 
+  function isImageMaterial(item) {
+    if (!item) return false;
+    const isDrive = item.source_type === 'google_drive' ||
+      !!(item.drive_url && /drive\.google\.com|docs\.google\.com/i.test(item.drive_url)) ||
+      !!(item.media_url && /drive\.google\.com|docs\.google\.com/i.test(item.media_url));
+    if (isDrive) return false;
+    const mt = (item.media_type || '').toLowerCase();
+    if (mt === 'image') return true;
+    if ((!mt || mt === 'text') && item.media_url) {
+      return /\.(jpeg|jpg|gif|png|webp|svg|bmp)(\?.*)?$/i.test(item.media_url);
+    }
+    return false;
+  }
+
   window.openImage = (id) => {
-    // Determine the current gallery (all images currently visible)
+    // Determine the current gallery (all visible image posts)
     const galleryItems = Array.from(materialsGrid.querySelectorAll('.social-post')).map(card => {
       const btn = card.querySelector('.mat-bookmark');
-      const matId = btn.getAttribute('data-id');
-      return allMaterials.find(m => m.id === matId);
-    }).filter(Boolean);
+      const matId = btn && btn.getAttribute('data-id');
+      return matId ? allMaterials.find(m => m.id === matId) : null;
+    }).filter(isImageMaterial);
     
-    // Fallback if not found in grid (e.g. called from somewhere else)
+    // Fallback if not found in grid
     if (galleryItems.length === 0) {
       const item = allMaterials.find(m => m.id === id);
       if (item) galleryItems.push(item);
@@ -592,6 +750,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     
     if (window._resetImagePanels) window._resetImagePanels();
     renderImageModal();
+    document.body.classList.add('iv-modal-open');
     modals.image.classList.add('active');
   };
 
@@ -727,9 +886,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       btnNext.style.display = 'none';
     }
     
-    if (panzoomInstance) panzoomInstance.destroy();
-    if (window.Panzoom) {
-      panzoomInstance = Panzoom(img, { maxScale: 5, disableZoom: false });
+    if (panzoomInstance) {
+      panzoomInstance.destroy();
+      panzoomInstance = null;
+    }
+    if (window.Panzoom && img) {
+      panzoomInstance = Panzoom(img, {
+        minScale: 1,
+        maxScale: 5,
+        contain: 'outside',
+        disablePan: true,
+        animate: true
+      });
     }
   }
 
@@ -816,11 +984,42 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  // Sync zoom buttons & lock panning at 1x so scrolling never shakes the image
+  const viewerImgEl = document.getElementById('viewerImg');
+  if (viewerImgEl) {
+    viewerImgEl.addEventListener('panzoomchange', (e) => {
+      const scale = (e.detail && e.detail.scale) || (panzoomInstance ? panzoomInstance.getScale() : 1);
+      const zoomed = scale > 1.03;
+      setZoomState(zoomed);
+      if (panzoomInstance) {
+        panzoomInstance.setOptions({ disablePan: !zoomed });
+        if (!zoomed) {
+          const pan = panzoomInstance.getPan();
+          if (Math.abs(pan.x) > 1 || Math.abs(pan.y) > 1) {
+            panzoomInstance.pan(0, 0, { animate: false, force: true });
+          }
+        }
+      }
+    });
+    viewerImgEl.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      if (!panzoomInstance) return;
+      if (panzoomInstance.getScale() > 1.05) {
+        panzoomInstance.reset({ animate: true });
+      } else {
+        panzoomInstance.zoomToPoint(2.5, { clientX: e.clientX, clientY: e.clientY }, { animate: true });
+      }
+    });
+  }
+
   // Reset zoom state whenever a new image is opened
   const _origReset = window._resetImagePanels;
   window._resetImagePanels = function() {
     if (_origReset) _origReset();
-    if (panzoomInstance) panzoomInstance.reset({ animate: false });
+    if (panzoomInstance) {
+      panzoomInstance.setOptions({ disablePan: true });
+      panzoomInstance.reset({ animate: false });
+    }
     setZoomState(false);
   };
 
@@ -924,37 +1123,56 @@ document.addEventListener('DOMContentLoaded', async () => {
     }, { passive: true });
   }
 
-  // Mouse scroll on the image panel: down = expand details, up = collapse
+  // Mouse scroll on the image panel: down = expand details, up = collapse (debounced to prevent shaking)
+  let lastWheelToggleAt = 0;
   if (ivImagePanel) {
     ivImagePanel.addEventListener('wheel', (e) => {
       if (e.ctrlKey || e.metaKey) {
-        // Ctrl+scroll = zoom
         if (panzoomInstance) {
           e.preventDefault();
           panzoomInstance.zoomWithWheel(e);
         }
         return;
       }
+      if (panzoomInstance && panzoomInstance.getScale() > 1.03) return;
       e.preventDefault();
+      const now = Date.now();
+      if (Math.abs(e.deltaY) < 15 || now - lastWheelToggleAt < 280) return;
+      lastWheelToggleAt = now;
       if (e.deltaY > 0) {
-        toggleDetailsPanel(true);   // scroll down → open details
+        toggleDetailsPanel(true);
       } else {
-        toggleDetailsPanel(false);  // scroll up  → close details
+        toggleDetailsPanel(false);
       }
     }, { passive: false });
   }
 
-  // Swipe detection on image panel for gallery navigation
+  // Swipe detection on image panel for gallery navigation (ignore multi-touch pinch gestures)
   let touchStartX = 0;
   let touchEndX = 0;
   let touchStartY2 = 0;
+  let isPinching = false;
   if (ivImagePanel) {
     ivImagePanel.addEventListener('touchstart', e => {
+      if (e.touches && e.touches.length > 1) {
+        isPinching = true;
+        return;
+      }
+      isPinching = false;
       touchStartX = e.changedTouches[0].screenX;
       touchStartY2 = e.changedTouches[0].screenY;
     }, { passive: true });
+
+    ivImagePanel.addEventListener('touchmove', e => {
+      if (e.touches && e.touches.length > 1) isPinching = true;
+    }, { passive: true });
     
     ivImagePanel.addEventListener('touchend', e => {
+      if (isPinching || (e.touches && e.touches.length > 0)) {
+        if (!e.touches || e.touches.length === 0) isPinching = false;
+        return;
+      }
+      if (panzoomInstance && panzoomInstance.getScale() > 1.03) return;
       touchEndX = e.changedTouches[0].screenX;
       const dy = touchStartY2 - e.changedTouches[0].screenY;
       const dx = touchStartX - touchEndX;
@@ -985,6 +1203,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function openVideoModal(lesson) {
+    pauseAllFeedVideos();
     const modal = document.getElementById('modalVideo');
     if (!modal) return;
     

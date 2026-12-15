@@ -33,6 +33,9 @@
     if (!accessContext || !accessContext.isLecturer || accessContext.isSuperAdmin) {
       return false;
     }
+    if ((localStorage.getItem('preptrack_view_mode') || localStorage.getItem('ntc_view_mode')) === 'student') {
+      return false;
+    }
 
     if (accessContext.isBlocked || accessContext.isSuspended) {
       await window.supaAuth.signOut();
@@ -182,6 +185,7 @@
             <p class="dash-subtitle">${staffId ? `Staff ID: <strong>${esc(staffId)}</strong> &bull; ` : ''}Course-scoped Lecturer Overview (${filteredAssignments.length} assigned course assignment${filteredAssignments.length === 1 ? '' : 's'})</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline" id="lecViewAsStudentBtn">View as Student</button>
             <a href="admin-attendance.html" class="btn btn-outline">Mark Attendance</a>
             <a href="admin-exams.html" class="btn btn-primary">Manage Assessments</a>
           </div>
@@ -328,6 +332,14 @@
       document.getElementById('lecFilterCourse').onchange = (e) => { filterState.courseId = e.target.value; render(); };
       document.getElementById('lecFilterYear').onchange = (e) => { filterState.year = e.target.value; render(); };
       document.getElementById('lecFilterSem').onchange = (e) => { filterState.semester = e.target.value; render(); };
+      const viewAsStudentBtn = document.getElementById('lecViewAsStudentBtn');
+      if (viewAsStudentBtn) {
+        viewAsStudentBtn.onclick = () => {
+          localStorage.setItem('preptrack_view_mode', 'student');
+          localStorage.setItem('ntc_view_mode', 'student');
+          window.location.reload();
+        };
+      }
     }
 
     render();

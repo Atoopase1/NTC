@@ -88,6 +88,29 @@
     if (loadEl) loadEl.style.display = 'none';
   }
 
+  function setReaderDescription(item) {
+    const bar = el('docReaderDescBar');
+    const textEl = el('docReaderDescText');
+    const toggleBtn = el('docReaderDescToggle');
+    if (!bar || !textEl) return;
+    const desc = String((item && (item.content || item.description)) || '').trim();
+    if (!desc) {
+      bar.style.display = 'none';
+      textEl.textContent = '';
+      textEl.classList.remove('expanded');
+      if (toggleBtn) toggleBtn.style.display = 'none';
+      return;
+    }
+    textEl.textContent = desc;
+    textEl.classList.remove('expanded');
+    bar.style.display = 'flex';
+    if (toggleBtn) {
+      toggleBtn.textContent = 'Read more';
+      const needsToggle = desc.length > 140 || desc.includes('\n');
+      toggleBtn.style.display = needsToggle ? 'inline-block' : 'none';
+    }
+  }
+
   function closeReader() {
     const modal = el('modalPdf');
     if (modal) modal.classList.remove('active');
@@ -96,6 +119,7 @@
     }
     clearPdfState();
     clearDriveState();
+    setReaderDescription(null);
     state.mode = null;
     state.item = null;
   }
@@ -534,6 +558,7 @@
     if (metaEl) {
       metaEl.textContent = [item.subject, item.category, item.year, 'PDF Document'].filter(Boolean).join(' • ');
     }
+    setReaderDescription(item);
 
     if (modal) modal.classList.add('active');
     updateFullscreenIcon();
@@ -698,6 +723,7 @@
     }
     const driveTypeBadge = el('driveTypeBadge');
     if (driveTypeBadge) driveTypeBadge.textContent = typeLabel;
+    setReaderDescription(item);
 
     if (modal) modal.classList.add('active');
     updateFullscreenIcon();
@@ -867,6 +893,14 @@
         'Access Restricted or Unavailable',
         'Google Drive enforces the document owner’s sharing permissions. If you see a sign-in or access denied message, please ask your instructor to set sharing to "Anyone with the link can view".'
       );
+    });
+
+    el('docReaderDescToggle')?.addEventListener('click', () => {
+      const textEl = el('docReaderDescText');
+      const btn = el('docReaderDescToggle');
+      if (!textEl || !btn) return;
+      const expanded = textEl.classList.toggle('expanded');
+      btn.textContent = expanded ? 'Show less' : 'Read more';
     });
 
     window.addEventListener('resize', () => {

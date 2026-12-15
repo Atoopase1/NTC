@@ -68,7 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const A11Y_STORAGE_KEY = 'preptrack_accessibility_v1';
-  const DEFAULT_A11Y = { scale: 'md', highContrast: false, comfortableReading: false, reduceMotion: false };
+  const DEFAULT_A11Y = { scale: 'md', highContrast: false, comfortableReading: false, reduceMotion: false, videoAutoplay: true };
 
   function loadA11yPrefs() {
     try {
@@ -106,10 +106,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const hcBtn = document.getElementById('ptA11yContrastBtn');
     const rdBtn = document.getElementById('ptA11yReadingBtn');
     const rmBtn = document.getElementById('ptA11yMotionBtn');
+    const vaBtn = document.getElementById('ptVideoAutoplayBtn');
     if (hcBtn) hcBtn.setAttribute('aria-checked', p.highContrast ? 'true' : 'false');
     if (rdBtn) rdBtn.setAttribute('aria-checked', p.comfortableReading ? 'true' : 'false');
     if (rmBtn) rmBtn.setAttribute('aria-checked', p.reduceMotion ? 'true' : 'false');
+    if (vaBtn) vaBtn.setAttribute('aria-checked', p.videoAutoplay !== false ? 'true' : 'false');
+    window.dispatchEvent(new CustomEvent('preptrack:prefs-changed', { detail: p }));
   }
+
+  window.PrepTrackPrefs = {
+    isVideoAutoplayEnabled: () => loadA11yPrefs().videoAutoplay !== false
+  };
 
   function ensureSettingsModal() {
     let modal = document.getElementById('ptSettingsModal');
@@ -197,6 +204,21 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
           </div>
 
+          <div>
+            <div class="pt-settings-group-label">Media &amp; Playback</div>
+            <div class="pt-setting-list">
+              <div class="pt-setting-row">
+                <div class="pt-setting-info">
+                  <strong>Autoplay Videos</strong>
+                  <span>Automatically play posted videos when scrolled into view</span>
+                </div>
+                <button type="button" role="switch" id="ptVideoAutoplayBtn" class="pt-pill-toggle" aria-checked="${prefs.videoAutoplay !== false ? 'true' : 'false'}" aria-label="Toggle Video Autoplay">
+                  ${getSettingsToggleSvg(prefs.videoAutoplay !== false)}
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div class="pt-settings-footer">
             <button type="button" class="pt-reset-a11y-btn" id="ptResetA11yBtn">Reset Reading Defaults</button>
             <a href="${profileHref}" class="pt-settings-link" style="padding:7px 12px;">
@@ -242,6 +264,13 @@ document.addEventListener('DOMContentLoaded', () => {
     modal.querySelector('#ptA11yMotionBtn').addEventListener('click', () => {
       const current = loadA11yPrefs();
       current.reduceMotion = !current.reduceMotion;
+      saveA11yPrefs(current);
+      applyA11yPrefs(current);
+    });
+
+    modal.querySelector('#ptVideoAutoplayBtn').addEventListener('click', () => {
+      const current = loadA11yPrefs();
+      current.videoAutoplay = current.videoAutoplay === false;
       saveA11yPrefs(current);
       applyA11yPrefs(current);
     });
@@ -476,8 +505,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (isLecturer) {
+    const viewMode = localStorage.getItem('preptrack_view_mode') || localStorage.getItem('ntc_view_mode') || 'lecturer';
+    const isViewingAsStudent = !isAdminSidebar && viewMode === 'student';
+    const setLecturerViewMode = (mode) => {
+      localStorage.setItem('preptrack_view_mode', mode);
+      localStorage.setItem('ntc_view_mode', mode);
+    };
+
     const sidebarBadge = document.querySelector('.sidebar-badge');
-    if (sidebarBadge) sidebarBadge.textContent = 'LECTURER';
+    if (sidebarBadge && !isViewingAsStudent) sidebarBadge.textContent = 'LECTURER';
 
     const sidebarNav = document.querySelector('.sidebar-nav');
     if (sidebarNav) {
@@ -510,6 +546,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </span>
             Lecturer Dashboard
           `;
+          dashLink.addEventListener('click', () => setLecturerViewMode('lecturer'));
           const sectionTitle = firstSection.querySelector('.sidebar-section-title');
           if (sectionTitle) {
             sectionTitle.textContent = 'Lecturer Portal';
@@ -517,6 +554,45 @@ document.addEventListener('DOMContentLoaded', () => {
           } else {
             firstSection.prepend(dashLink);
           }
+        }
+
+        const sections = sidebarNav.querySelectorAll('.sidebar-section');
+        const lastSection = sections[sections.length - 1];
+        if (lastSection) {
+          const studentLink = document.createElement('a');
+          studentLink.href = 'dashboard.html';
+          studentLink.className = 'sidebar-link';
+          studentLink.innerHTML = `
+            <span class="sidebar-icon">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            </span>
+            View as Student
+          `;
+          studentLink.style.cssText = 'margin-top:var(--space-md);border-top:1px solid var(--border);padding-top:var(--space-md);';
+          studentLink.addEventListener('click', () => setLecturerViewMode('student'));
+          lastSection.appendChild(studentLink);
+        }
+      } else if (isViewingAsStudent) {
+        // Keep the full student sidebar intact and provide a return link to Lecturer Portal
+        const sections = sidebarNav.querySelectorAll('.sidebar-section');
+        const lastSection = sections[sections.length - 1];
+        if (lastSection) {
+          const lecSection = document.createElement('div');
+          lecSection.className = 'sidebar-section sidebar-section-admin';
+          lecSection.innerHTML = `<div class="sidebar-section-title">Lecturer View</div>`;
+          const backLink = document.createElement('a');
+          backLink.href = 'dashboard.html';
+          backLink.className = 'sidebar-link sidebar-link-admin';
+          backLink.innerHTML = `
+            <span class="sidebar-icon">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+            </span>
+            <span class="sidebar-admin-text">Lecturer Portal</span>
+            <svg class="sidebar-admin-arrow" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          `;
+          backLink.addEventListener('click', () => setLecturerViewMode('lecturer'));
+          lecSection.appendChild(backLink);
+          lastSection.insertAdjacentElement('afterend', lecSection);
         }
       } else {
         const currentFile = window.location.pathname.split('/').pop() || '';
@@ -543,6 +619,17 @@ document.addEventListener('DOMContentLoaded', () => {
             Assessments & Exams
           </a>
         `;
+        const viewStudentLink = document.createElement('a');
+        viewStudentLink.href = 'dashboard.html';
+        viewStudentLink.className = 'sidebar-link';
+        viewStudentLink.innerHTML = `
+          <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>
+          View as Student
+        `;
+        viewStudentLink.style.cssText = 'margin-top:var(--space-sm);border-top:1px solid var(--border);padding-top:var(--space-sm);';
+        viewStudentLink.addEventListener('click', () => setLecturerViewMode('student'));
+        lecSection.appendChild(viewStudentLink);
+
         sidebarNav.appendChild(lecSection);
         if (accountSection) {
           const cleanAccount = accountSection.cloneNode(true);
@@ -562,21 +649,43 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
+    if (isViewingAsStudent) {
+      const dashMain = document.querySelector('main.dashboard-main');
+      if (dashMain && !document.getElementById('lecturerStudentViewBanner')) {
+        const banner = document.createElement('div');
+        banner.id = 'lecturerStudentViewBanner';
+        banner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:16px;border-radius:10px;background:var(--primary-ghost);border:1px solid var(--border);font-size:13px;';
+        banner.innerHTML = `
+          <span><strong>Viewing as Student</strong> — You are previewing the student experience.</span>
+          <a href="dashboard.html" class="btn btn-sm btn-primary" id="returnToLecturerBtn">Return to Lecturer Portal</a>
+        `;
+        banner.querySelector('#returnToLecturerBtn').addEventListener('click', () => setLecturerViewMode('lecturer'));
+        dashMain.prepend(banner);
+      }
+    }
+
     const dropdownMenu = document.getElementById('userDropdownMenu');
     if (dropdownMenu) {
       const divider = document.createElement('div');
       divider.className = 'dropdown-divider';
-      const lecLink = document.createElement('a');
-      lecLink.className = 'dropdown-item';
-      lecLink.href = 'dashboard.html';
-      lecLink.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/></svg> Lecturer Dashboard`;
+      const switchLink = document.createElement('a');
+      switchLink.className = 'dropdown-item';
+      switchLink.href = 'dashboard.html';
+      if (isViewingAsStudent) {
+        switchLink.style.color = 'var(--accent)';
+        switchLink.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/></svg> Lecturer Portal`;
+        switchLink.addEventListener('click', () => setLecturerViewMode('lecturer'));
+      } else {
+        switchLink.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> View as Student`;
+        switchLink.addEventListener('click', () => setLecturerViewMode('student'));
+      }
       const lastDivider = [...dropdownMenu.querySelectorAll('.dropdown-divider')].pop();
       if (lastDivider) {
         dropdownMenu.insertBefore(divider, lastDivider);
-        dropdownMenu.insertBefore(lecLink, lastDivider);
+        dropdownMenu.insertBefore(switchLink, lastDivider);
       } else {
         dropdownMenu.appendChild(divider);
-        dropdownMenu.appendChild(lecLink);
+        dropdownMenu.appendChild(switchLink);
       }
     }
   } else if (isAdmin) {

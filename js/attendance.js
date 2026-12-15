@@ -64,8 +64,9 @@
   async function initAuthAndLoad() {
     // Show admin banner if current user is an administrator
     const isAdmin = localStorage.getItem('preptrack_is_admin') === 'true' || localStorage.getItem('ntc_is_admin') === 'true';
+    const isLecturer = localStorage.getItem('preptrack_user_role') === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
     const adminBanner = document.getElementById('adminNoticeBanner');
-    if (adminBanner && isAdmin) {
+    if (adminBanner && (isAdmin || isLecturer)) {
       adminBanner.style.display = 'block';
     }
 
