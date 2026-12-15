@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="../css/style.css?v=33">
   <link rel="stylesheet" href="../css/dashboard.css?v=12">
   <link rel="stylesheet" href="../css/responsive.css">
-  <link rel="stylesheet" href="../css/admin.css?v=26">
+  <link rel="stylesheet" href="../css/admin.css?v=27">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- PWA -->
   <link rel="manifest" href="../manifest.json">
@@ -508,10 +508,11 @@
           <div id="lecturerCandidates" style="margin-top:12px; display:flex; flex-direction:column; gap:8px; max-width:540px;"></div>
         </div>
 
-        <!-- Teaching Assistants: promote a TA straight to lecturer -->
+        <!-- Teaching Assistants: promote a student to TA (selecting lecturer + courses + permissions) or promote TA to lecturer -->
         <div class="admin-card reveal delay-1" style="margin-bottom:var(--space-lg); padding:var(--space-lg);">
           <h2 style="font-size:var(--text-lg); font-weight:700; margin-bottom:4px;">Teaching Assistants</h2>
-          <p style="color:var(--text-light); font-size:var(--text-sm); margin-bottom:var(--space-md);">Students that lecturers have made TAs. Tap <strong>Promote to Lecturer</strong> to make a TA a lecturer. Their TA access is removed when they are promoted, then you can assign their courses below.</p>
+          <p style="color:var(--text-light); font-size:var(--text-sm); margin-bottom:var(--space-md);">Search any student and promote them to TA by selecting the lecturer they serve, which courses they assist, and what they are allowed to do. TAs can only manage/see those granted courses and can switch to Student View anytime.</p>
+          <div id="adminPromoteTaSlot" style="max-width:720px; margin-bottom:var(--space-md);"></div>
           <div id="taLoading" style="font-size:13px; color:var(--text-light);">Loading TAs...</div>
           <div id="taList" style="display:flex; flex-direction:column; gap:8px; max-width:720px;"></div>
         </div>
@@ -831,11 +832,12 @@
     </div>
   </div>
   
-  <script src="../js/supabase.js"></script>
+  <script src="../js/supabase.js?v=7"></script>
   <script src="../js/programmes.js?v=1"></script>
-  <script src="../js/app.js?v=11"></script>
+  <script src="../js/ta-manage.js?v=3"></script>
+  <script src="../js/app.js?v=12"></script>
   <script src="../js/dashboard.js"></script>
-  <script src="../js/admin-admins.js?v=5"></script>
+  <script src="../js/admin-admins.js?v=6"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

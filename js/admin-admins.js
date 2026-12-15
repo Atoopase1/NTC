@@ -819,50 +819,101 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // ─── Teaching Assistants list (promote TA → lecturer) ────────────────────
+  // ─── Teaching Assistants list & Student → TA promotion ───────────────────
   let taUsers = [];
+  let taPromoteMounted = false;
 
   async function loadTeachingAssistants() {
+    const promoteSlot = document.getElementById('adminPromoteTaSlot');
+    if (promoteSlot && !taPromoteMounted && window.mountPromoteStudentToTa) {
+      taPromoteMounted = true;
+      window.mountPromoteStudentToTa(promoteSlot, {
+        onSaved: () => loadTeachingAssistants()
+      });
+    }
+
     const list = document.getElementById('taList');
     const loading = document.getElementById('taLoading');
     if (!list) return;
     if (loading) { loading.style.display = 'block'; loading.textContent = 'Loading TAs...'; }
     try {
       const client = window.getSupabaseClient();
-      const { data: grants, error } = await client
-        .from('course_assistants')
-        .select('student_id, subject_id, can_take_attendance, can_edit_results, can_post_materials, subjects(name)');
-      if (error) throw error;
+      let enrichedRows = null;
+      try {
+        const rpcRes = await client.rpc('admin_list_course_assistants', { p_lecturer_id: null });
+        if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+          enrichedRows = rpcRes.data;
+        }
+      } catch { /* fallback below */ }
 
-      const ids = [...new Set((grants || []).map(g => g.student_id))];
-      ids.forEach(id => { taGrantsByUser[id] = []; });
-      (grants || []).forEach(g => taGrantsByUser[g.student_id].push(g));
+      if (enrichedRows !== null) {
+        const byUser = new Map();
+        enrichedRows.forEach(r => {
+          taGrantsByUser[r.student_id] = taGrantsByUser[r.student_id] || [];
+          taGrantsByUser[r.student_id].push(r);
+          if (!byUser.has(r.student_id)) {
+            byUser.set(r.student_id, {
+              id: r.student_id,
+              full_name: r.full_name,
+              email: r.email,
+              index_number: r.index_number,
+              role: r.role || 'student'
+            });
+          }
+        });
+        Object.keys(taGrantsByUser).forEach(k => {
+          if (!byUser.has(k)) taGrantsByUser[k] = [];
+        });
+        taUsers = [...byUser.values()];
+      } else {
+        const { data: grants, error } = await client
+          .from('course_assistants')
+          .select('student_id, subject_id, lecturer_id, can_view_students, can_take_attendance, can_view_results, can_edit_results, can_post_materials, subjects(name)');
+        if (error) throw error;
 
-      taUsers = [];
-      if (ids.length) {
-        const { data: people, error: pErr } = await client
-          .from('profiles')
-          .select('id, full_name, email, role, index_number, staff_id, phone, department')
-          .in('id', ids)
-          .order('full_name');
-        if (pErr) throw pErr;
-        taUsers = people || [];
+        const ids = [...new Set((grants || []).map(g => g.student_id))];
+        ids.forEach(id => { taGrantsByUser[id] = []; });
+        (grants || []).forEach(g => taGrantsByUser[g.student_id].push(g));
+
+        taUsers = [];
+        if (ids.length) {
+          const { data: people, error: pErr } = await client
+            .from('profiles')
+            .select('id, full_name, email, role, index_number, staff_id, phone, department')
+            .in('id', ids)
+            .order('full_name');
+          if (pErr) throw pErr;
+          taUsers = people || [];
+        }
       }
 
       if (!taUsers.length) {
-        list.innerHTML = '<div style="font-size:13px; color:var(--text-light);">No TAs yet. A lecturer makes a student a TA from their course page.</div>';
+        list.innerHTML = '<div style="font-size:13px; color:var(--text-light);">No TAs yet. Search a student above to promote them to TA under a lecturer.</div>';
         return;
       }
 
+      const lecNameById = new Map((allLecturers || []).map(l => [String(l.user_id), l.full_name]));
       list.innerHTML = taUsers.map((u, i) => {
         const gs = taGrantsByUser[u.id] || [];
         const isLecturer = (u.role || 'student') === 'lecturer';
-        const perms = g => [g.can_take_attendance ? 'attendance' : '', g.can_edit_results ? 'edit results' : 'read results', g.can_post_materials ? 'materials' : ''].filter(Boolean).join(', ');
-        const courses = gs.map(g => `<div style="font-size:12px; color:var(--text-light);">${escHtml(g.subjects ? g.subjects.name : 'Course')} &bull; ${escHtml(perms(g))}</div>`).join('');
+        const perms = g => [
+          g.can_view_students !== false ? 'students' : '',
+          g.can_take_attendance ? 'attendance' : '',
+          g.can_edit_results ? 'edit results' : (g.can_view_results !== false ? 'view results' : ''),
+          g.can_post_materials ? 'materials' : ''
+        ].filter(Boolean).join(', ');
+        const courses = gs.map(g => {
+          const cName = g.subject_name || (g.subjects && g.subjects.name) || 'Course';
+          const lecName = g.lecturer_name || (g.lecturer_id ? lecNameById.get(String(g.lecturer_id)) : '');
+          return `<div style="font-size:12px; color:var(--text-light); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:3px;">
+            <span><strong>${escHtml(cName)}</strong>${lecName ? ` &bull; Serving ${escHtml(lecName)}` : ''} &bull; ${escHtml(perms(g))}</span>
+            <button type="button" class="btn btn-sm btn-outline ta-danger" data-remove-ta="${escHtml(u.id)}" data-remove-subject="${escHtml(g.subject_id)}" style="padding:2px 8px;font-size:11px;">Remove</button>
+          </div>`;
+        }).join('');
         const detail = [u.email, u.index_number].filter(Boolean).map(escHtml).join(' &bull; ');
         return `
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; border:1px solid var(--border); border-radius:var(--radius-md); padding:10px 14px; background:var(--bg);">
-            <div style="min-width:0;">
+          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; border:1px solid var(--border); border-radius:var(--radius-md); padding:10px 14px; background:var(--bg); flex-wrap:wrap;">
+            <div style="min-width:0; flex:1;">
               <div style="font-weight:600; overflow-wrap:anywhere;">${escHtml(u.full_name || u.email || 'User')}</div>
               <div style="font-size:12px; color:var(--text-light); overflow-wrap:anywhere; margin-bottom:4px;">${detail}</div>
               ${courses}
@@ -880,7 +931,24 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const taListEl = document.getElementById('taList');
   if (taListEl) {
-    taListEl.addEventListener('click', (e) => {
+    taListEl.addEventListener('click', async (e) => {
+      const rmBtn = e.target.closest('[data-remove-ta]');
+      if (rmBtn) {
+        const studentId = rmBtn.dataset.removeTa;
+        const subjectId = rmBtn.dataset.removeSubject;
+        if (!confirm('Remove TA access for this course?')) return;
+        rmBtn.disabled = true;
+        const { error } = await window.getSupabaseClient()
+          .rpc('remove_course_assistant', { p_student_id: studentId, p_subject_id: subjectId });
+        if (error) {
+          window.showToast?.(error.message, 'error');
+          rmBtn.disabled = false;
+          return;
+        }
+        window.showToast?.('TA course access removed.', 'success');
+        await loadTeachingAssistants();
+        return;
+      }
       const btn = e.target.closest('[data-promote-ta]');
       if (!btn) return;
       const user = taUsers[Number(btn.dataset.promoteTa)];

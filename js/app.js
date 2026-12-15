@@ -781,6 +781,115 @@ document.addEventListener('DOMContentLoaded', () => {
         lastSection.insertAdjacentElement('afterend', adminSection);
       }
     }
+  } else {
+    const currentFile = window.location.pathname.split('/').pop() || '';
+    const isTaPage = currentFile === 'ta.html';
+
+    const setTaViewMode = (mode) => {
+      try {
+        localStorage.setItem('preptrack_view_mode', mode);
+        localStorage.setItem('ntc_view_mode', mode);
+      } catch { /* ignore */ }
+    };
+
+    const mountTaStudentPortalSwitchers = () => {
+      if (isTaPage) return;
+
+      const sidebarNav = document.querySelector('.sidebar-nav');
+      if (sidebarNav && !document.getElementById('ptTaSidebarSection')) {
+        const sections = sidebarNav.querySelectorAll('.sidebar-section');
+        const lastSection = sections[sections.length - 1];
+        if (lastSection) {
+          const taSec = document.createElement('div');
+          taSec.id = 'ptTaSidebarSection';
+          taSec.className = 'sidebar-section sidebar-section-admin';
+          taSec.innerHTML = `<div class="sidebar-section-title">Teaching Assistant</div>`;
+          const taLink = document.createElement('a');
+          taLink.href = 'ta.html';
+          taLink.className = 'sidebar-link sidebar-link-admin';
+          taLink.innerHTML = `
+            <span class="sidebar-icon"><span style="font-weight:800;font-size:12px;">TA</span></span>
+            <span class="sidebar-admin-text">TA Portal</span>
+            <svg class="sidebar-admin-arrow" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          `;
+          taLink.addEventListener('click', () => setTaViewMode('ta'));
+          taSec.appendChild(taLink);
+          lastSection.insertAdjacentElement('afterend', taSec);
+        }
+      }
+
+      const dropdownMenu = document.getElementById('userDropdownMenu');
+      if (dropdownMenu && !document.getElementById('ptTaDropdownLink')) {
+        const divider = document.createElement('div');
+        divider.id = 'ptTaDropdownDivider';
+        divider.className = 'dropdown-divider';
+        const link = document.createElement('a');
+        link.id = 'ptTaDropdownLink';
+        link.className = 'dropdown-item';
+        link.href = 'ta.html';
+        link.style.color = 'var(--accent)';
+        link.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/></svg> TA Portal`;
+        link.addEventListener('click', () => setTaViewMode('ta'));
+        const lastDivider = [...dropdownMenu.querySelectorAll('.dropdown-divider')].pop();
+        if (lastDivider) {
+          dropdownMenu.insertBefore(divider, lastDivider);
+          dropdownMenu.insertBefore(link, lastDivider);
+        } else {
+          dropdownMenu.appendChild(divider);
+          dropdownMenu.appendChild(link);
+        }
+      }
+
+      const dashCta = document.querySelector('.dash-cta');
+      if (dashCta && !document.getElementById('ptTaDashBtn')) {
+        dashCta.insertAdjacentHTML('afterend', '<a href="ta.html" id="ptTaDashBtn" class="btn btn-outline">Open TA Portal</a>');
+        document.getElementById('ptTaDashBtn')?.addEventListener('click', () => setTaViewMode('ta'));
+      }
+
+      const dashMain = document.querySelector('main.dashboard-main');
+      if (dashMain && currentFile === 'dashboard.html' && !document.getElementById('taStudentViewBanner')) {
+        const banner = document.createElement('div');
+        banner.id = 'taStudentViewBanner';
+        banner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:16px;border-radius:10px;background:var(--primary-ghost);border:1px solid var(--border);font-size:13px;';
+        banner.innerHTML = `
+          <span><strong>Viewing as Student</strong> — You are previewing your student account. Switch back to your TA Portal anytime.</span>
+          <a href="ta.html" class="btn btn-sm btn-primary" id="returnToTaPortalBtn">Return to TA Portal</a>
+        `;
+        banner.querySelector('#returnToTaPortalBtn')?.addEventListener('click', () => setTaViewMode('ta'));
+        dashMain.prepend(banner);
+      }
+    };
+
+    const removeTaStudentPortalSwitchers = () => {
+      document.getElementById('ptTaSidebarSection')?.remove();
+      document.getElementById('ptTaDropdownLink')?.remove();
+      document.getElementById('ptTaDropdownDivider')?.remove();
+      document.getElementById('ptTaDashBtn')?.remove();
+      document.getElementById('taStudentViewBanner')?.remove();
+    };
+
+    if (localStorage.getItem('preptrack_is_ta') === 'true') {
+      mountTaStudentPortalSwitchers();
+    }
+
+    // Always verify live TA status so newly promoted or removed TAs update immediately
+    if (!isTaPage && typeof window.getSupabaseClient === 'function') {
+      const sbClient = window.getSupabaseClient();
+      if (sbClient) {
+        sbClient.rpc('ta_my_courses').then(({ data, error }) => {
+          if (error) return;
+          if (Array.isArray(data) && data.length > 0) {
+            localStorage.setItem('preptrack_is_ta', 'true');
+            localStorage.setItem('ntc_is_ta', 'true');
+            mountTaStudentPortalSwitchers();
+          } else {
+            localStorage.removeItem('preptrack_is_ta');
+            localStorage.removeItem('ntc_is_ta');
+            removeTaStudentPortalSwitchers();
+          }
+        }).catch(() => {});
+      }
+    }
   }
 
   injectSettingsTriggers();

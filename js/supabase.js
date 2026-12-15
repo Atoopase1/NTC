@@ -105,6 +105,8 @@ async function signOut() {
   localStorage.removeItem('preptrack_is_admin');
   localStorage.removeItem('ntc_is_admin');
   localStorage.removeItem('preptrack_is_lecturer');
+  localStorage.removeItem('preptrack_is_ta');
+  localStorage.removeItem('ntc_is_ta');
   localStorage.removeItem('preptrack_user_role');
   localStorage.removeItem('preptrack_lecturer_courses');
   localStorage.removeItem('preptrack_admin_email');
@@ -161,13 +163,15 @@ async function getUserAccessContext() {
     isSuperAdmin: false,
     isAdmin: false,
     isLecturer: false,
+    isTA: false,
     isBlocked: false,
     isSuspended: false,
     permissions: [],
     lecturerProfile: null,
     assignedCourses: [],
     assignedSubjectIds: [],
-    assignedSubjectNames: []
+    assignedSubjectNames: [],
+    taCourses: []
   };
 
   if (!supabaseClient) return empty;
@@ -247,11 +251,21 @@ async function getUserAccessContext() {
       };
     }
 
+    let taCourses = [];
+    if (!isBlocked) {
+      try {
+        const { data: taData, error: taErr } = await supabaseClient.rpc('ta_my_courses');
+        if (!taErr && Array.isArray(taData)) taCourses = taData;
+      } catch (e) {}
+    }
+
     return {
       ...empty,
       user,
       profile,
       role: 'student',
+      isTA: taCourses.length > 0,
+      taCourses,
       isBlocked
     };
   } catch (e) {
@@ -263,6 +277,7 @@ async function getUserAccessContext() {
 async function checkAdminAndRedirect(userEmail) {
   const ADMIN_EMAIL = 'atoopase@gmail.com';
   let resolvedRole = 'student';
+  let isTaAccount = false;
 
   try {
     if (userEmail === ADMIN_EMAIL) {
@@ -289,6 +304,8 @@ async function checkAdminAndRedirect(userEmail) {
       } else if (ctx.isLecturer) {
         resolvedRole = 'lecturer';
         localStorage.setItem('preptrack_lecturer_courses', JSON.stringify(ctx.assignedSubjectNames || []));
+      } else if (ctx.isTA) {
+        isTaAccount = true;
       }
     }
   } catch (err) {
@@ -328,6 +345,20 @@ async function checkAdminAndRedirect(userEmail) {
     localStorage.removeItem('ntc_admin_email');
     localStorage.removeItem('preptrack_admin_permissions');
     localStorage.removeItem('ntc_admin_permissions');
+    if (isTaAccount) {
+      localStorage.setItem('preptrack_is_ta', 'true');
+      localStorage.setItem('ntc_is_ta', 'true');
+      const viewMode = localStorage.getItem('preptrack_view_mode') || localStorage.getItem('ntc_view_mode') || 'ta';
+      if (viewMode !== 'student') {
+        localStorage.setItem('preptrack_view_mode', 'ta');
+        localStorage.setItem('ntc_view_mode', 'ta');
+        window.location.href = getAppPageUrl('ta.html');
+        return;
+      }
+    } else {
+      localStorage.removeItem('preptrack_is_ta');
+      localStorage.removeItem('ntc_is_ta');
+    }
   }
 
   window.location.href = getAppPageUrl('dashboard.html');
