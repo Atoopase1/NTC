@@ -583,7 +583,7 @@ body.iv-modal-open {
   touch-action: pinch-zoom;
 }
 
-/* DETAILS PANEL: fixed bottom sheet, slides up */
+/* DETAILS PANEL: fixed bottom sheet, slides up (follows light/dark theme tokens) */
 .iv-details-panel {
   position: fixed;
   left: 0;
@@ -596,7 +596,10 @@ body.iv-modal-open {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  background: #111111;
+  background: var(--surface);
+  color: var(--text);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -8px 28px rgba(15, 30, 38, 0.16);
   border-radius: 18px 18px 0 0;
   z-index: 10001;
   /* slide below screen, leave only 34px drag handle visible */
@@ -629,10 +632,14 @@ body.iv-modal-open {
 .iv-drag-handle {
   width: 44px;
   height: 5px;
-  background: rgba(255, 255, 255, 0.35);
+  background: rgba(15, 30, 38, 0.22);
   border-radius: 3px;
   cursor: grab;
   flex-shrink: 0;
+}
+
+[data-theme="dark"] .iv-drag-handle {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 /* Font-settings gear icon — top-right of panel header */
@@ -641,22 +648,23 @@ body.iv-modal-open {
   right: 14px;
   top: 50%;
   transform: translateY(-50%);
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: var(--background);
+  border: 1px solid var(--border);
   border-radius: 50%;
   width: 34px;
   height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.75);
+  color: var(--text-light);
   cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
 }
 .iv-font-settings-btn:hover,
 .iv-font-settings-btn.active {
-  background: rgba(255, 255, 255, 0.22);
-  color: #fff;
+  background: var(--surface-hover);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 .iv-font-settings-btn.active svg {
   transform: rotate(60deg);
@@ -782,8 +790,8 @@ body.iv-modal-open {
 }
 
 .image-viewer-details {
-  padding: 4px 24px 40px;
-  color: white;
+  padding: 6px 24px 40px;
+  color: var(--text);
   text-align: center;
 }
 
@@ -791,13 +799,14 @@ body.iv-modal-open {
   font-size: var(--text-lg);
   font-weight: 700;
   margin-bottom: var(--space-xs);
-  color: white;
+  color: var(--text);
 }
 
 .image-viewer-desc {
   font-size: var(--text-sm);
-  color: rgba(255,255,255,0.8);
-  line-height: 1.5;
+  color: var(--text-light);
+  white-space: pre-line;
+  line-height: 1.55;
   max-width: 800px;
   margin: 0 auto;
   text-align: left;
@@ -827,7 +836,7 @@ body.iv-modal-open {
 }
 
 .image-read-more-btn:hover {
-  background: rgba(255,255,255,0.1);
+  background: var(--primary-ghost);
 }
 
 .image-count-badge {
