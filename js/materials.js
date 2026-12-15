@@ -57,6 +57,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     mediaDetail: document.getElementById('modalMediaDetail')
   };
 
+  let videoReturnPostId = null;
+
   function closeMediaDetailModal() {
     const modal = modals.mediaDetail;
     if (!modal) return;
@@ -67,6 +69,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (stage) stage.innerHTML = '';
     const zoomBar = document.getElementById('mdvZoomToolbar');
     if (zoomBar) zoomBar.style.display = 'none';
+  }
+
+  function stopModalVideoPlayback() {
+    const container = document.getElementById('videoPlayerContainer');
+    const video = document.getElementById('videoPlayer');
+    if (video) {
+      if (video.tagName === 'IFRAME') {
+        video.src = '';
+      } else if (typeof video.pause === 'function') {
+        video.pause();
+        video.removeAttribute('src');
+        if (typeof video.load === 'function') video.load();
+      }
+    }
+    if (container) container.innerHTML = '';
+  }
+
+  function closeVideoModal({ restoreDetail = false } = {}) {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+    const modal = modals.video || document.getElementById('modalVideo');
+    if (modal) modal.classList.remove('active');
+    document.body.classList.remove('iv-modal-open');
+    stopModalVideoPlayback();
+    const returnId = videoReturnPostId;
+    videoReturnPostId = null;
+    if (restoreDetail && returnId && typeof window.openMediaDetailModal === 'function') {
+      window.openMediaDetailModal(returnId);
+    }
   }
   
   // Close buttons
@@ -81,22 +113,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         closeMediaDetailModal();
         return;
       }
+      if (modal && modal.id === 'modalVideo') {
+        closeVideoModal({ restoreDetail: false });
+        return;
+      }
       if (modal) modal.classList.remove('active');
       document.body.classList.remove('iv-modal-open');
       // Reset image panels when closing image viewer
       if (window._resetImagePanels) window._resetImagePanels();
-      // Clear video container and stop playback
-      const container = document.getElementById('videoPlayerContainer');
-      if (container) container.innerHTML = '';
-      const video = document.getElementById('videoPlayer');
-      if (video) {
-        if (video.tagName === 'IFRAME') {
-          video.src = '';
-        } else if (typeof video.pause === 'function') {
-          video.pause();
-        }
-      }
+      stopModalVideoPlayback();
     });
+  });
+
+  document.getElementById('videoBackBtn')?.addEventListener('click', () => {
+    closeVideoModal({ restoreDetail: true });
   });
 
   // ESC key handler for video and other modals
@@ -112,19 +142,14 @@ document.addEventListener('DOMContentLoaded', async () => {
           closeMediaDetailModal();
           return;
         }
+        if (activeModal.id === 'modalVideo') {
+          closeVideoModal({ restoreDetail: false });
+          return;
+        }
         activeModal.classList.remove('active');
         document.body.classList.remove('iv-modal-open');
         if (window._resetImagePanels) window._resetImagePanels();
-        const container = document.getElementById('videoPlayerContainer');
-        if (container) container.innerHTML = '';
-        const video = document.getElementById('videoPlayer');
-        if (video) {
-          if (video.tagName === 'IFRAME') {
-            video.src = '';
-          } else if (typeof video.pause === 'function') {
-            video.pause();
-          }
-        }
+        stopModalVideoPlayback();
       }
     }
   });
@@ -335,8 +360,41 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function getYouTubeEmbedUrl(videoId) {
-    return `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1`;
+    const safeId = encodeURIComponent(videoId);
+    return `https://www.youtube.com/embed/${safeId}?autoplay=1&loop=1&playlist=${safeId}&playsinline=1&rel=0&modestbranding=1&enablejsapi=1`;
   }
+
+  function configureLoopingVideo(videoEl) {
+    videoEl.controls = true;
+    videoEl.autoplay = true;
+    videoEl.loop = true;
+    videoEl.playsInline = true;
+    videoEl.addEventListener('ended', () => {
+      videoEl.currentTime = 0;
+      videoEl.play().catch(() => {});
+    });
+    const tryPlay = () => {
+      const p = videoEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          videoEl.muted = true;
+          videoEl.play().catch(() => {});
+        });
+      }
+    };
+    if (videoEl.readyState >= 2) tryPlay();
+    else videoEl.addEventListener('loadeddata', tryPlay, { once: true });
+  }
+
+  window.handleVideoCardClick = (postId) => {
+    if (window.innerWidth >= 768 && modals.mediaDetail && typeof window.openMediaDetailModal === 'function') {
+      window.openMediaDetailModal(postId);
+      return;
+    }
+    const d = (window._videoUrlMap && window._videoUrlMap[postId])
+      || allMaterials.find(m => String(m.id) === String(postId));
+    if (d) openVideoModal(d);
+  };
 
   function classifyMaterialType(item) {
     if (!item) return { type: 'text', isDriveDoc: false };
@@ -505,7 +563,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             `;
         
         cardHtml = `
-          <div class="mat-card feed-item social-post" id="post-${item.id}" data-video-id="${item.id}" data-autoplay-kind="${directVid ? 'direct' : (ytId ? 'youtube' : '')}" onclick="(function(el){var c=el.closest('[data-video-id]');var d=c&&window._videoUrlMap[c.dataset.videoId];if(d)openVideoModal(d);})(this)">
+          <div class="mat-card feed-item social-post" id="post-${item.id}" data-video-id="${item.id}" data-autoplay-kind="${directVid ? 'direct' : (ytId ? 'youtube' : '')}" onclick="(function(el){var c=el.closest('[data-video-id]');if(c&&window.handleVideoCardClick)window.handleVideoCardClick(c.dataset.videoId);})(this)">
             ${btnHtml}
             <div class="feed-media-wrap post-image-wrapper">
               <div class="mat-badge-top" style="position:absolute; top:12px; left:12px; z-index:12; background:rgba(0,0,0,0.6); padding:4px 8px; border-radius:4px; color:white; font-size:0.75rem; font-weight:600; display:flex; align-items:center; gap:4px; backdrop-filter:blur(4px);">
@@ -1361,7 +1419,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (ytId) {
         const iframe = document.createElement('iframe');
         iframe.className = 'mdv-yt-frame';
-        iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(ytId)}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1`;
+        iframe.src = getYouTubeEmbedUrl(ytId);
         iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
         iframe.allowFullscreen = true;
         iframe.title = title;
@@ -1369,9 +1427,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       } else if (isDirectVideo(item.media_url)) {
         const vid = document.createElement('video');
         vid.src = item.media_url;
-        vid.controls = true;
-        vid.autoplay = true;
-        vid.playsInline = true;
+        configureLoopingVideo(vid);
         stage.appendChild(vid);
       } else if (item.media_url) {
         stage.innerHTML = `<div class="mdv-pdf-preview-wrap"><p>Preview not available inline.</p><a href="${escapeHtml(item.media_url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Video</a></div>`;
@@ -1379,7 +1435,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (openFullBtn) {
         openFullBtn.textContent = 'Expand Video';
         openFullBtn.style.display = 'inline-flex';
-        openFullBtn.onclick = () => { closeMediaDetailModal(); openVideoModal(item); };
+        openFullBtn.onclick = () => {
+          closeMediaDetailModal();
+          openVideoModal(item, { returnToPostId: item.id, fullscreen: true });
+        };
       }
     } else if (type === 'pdf' || type === 'document') {
       stage.onwheel = null;
@@ -1588,34 +1647,39 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  function openVideoModal(lesson) {
+  function openVideoModal(lesson, options) {
     pauseAllFeedVideos();
-    const modal = document.getElementById('modalVideo');
+    const modal = modals.video || document.getElementById('modalVideo');
     if (!modal) return;
+    const opts = (options && typeof options === 'object') ? options : {};
+    videoReturnPostId = opts.returnToPostId || null;
     
     // Stop any existing playback
+    stopModalVideoPlayback();
     const existingContainer = document.getElementById('videoPlayerContainer');
-    if (existingContainer) existingContainer.innerHTML = '';
     
     const url = (typeof lesson === 'string' ? lesson : (lesson && lesson.media_url)) || '';
-    const title = (typeof lesson === 'object' && lesson ? (lesson.title || lesson.subtopic) : arguments[1]) || 'Video';
+    const title = (typeof lesson === 'object' && lesson ? (lesson.title || lesson.subtopic) : (typeof options === 'string' ? options : '')) || 'Video';
     
     // Set title
     const titleEl = document.getElementById('videoModalTitle');
     if (titleEl) titleEl.textContent = title;
     
-    // Show/hide YouTube link
+    // Show/hide YouTube / external video link
     const ytLink = document.getElementById('videoYtLink');
+    const ytLabel = ytLink ? ytLink.querySelector('.video-yt-label') : null;
     const ytId = getYouTubeId(url);
     
     if (ytLink) {
       if (ytId) {
         ytLink.href = `https://www.youtube.com/watch?v=${ytId}`;
+        if (ytLabel) ytLabel.textContent = 'Open on YouTube';
         ytLink.style.display = 'inline-flex';
       } else if (url) {
         ytLink.href = url;
+        if (ytLabel) ytLabel.textContent = 'Open Video';
+        else ytLink.textContent = 'Open Video';
         ytLink.style.display = 'inline-flex';
-        ytLink.textContent = 'Open Video';
       } else {
         ytLink.style.display = 'none';
       }
@@ -1629,7 +1693,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (loadingEl) loadingEl.style.display = 'flex';
     if (errorEl) errorEl.style.display = 'none';
     
+    document.body.classList.add('iv-modal-open');
     modal.classList.add('active');
+    if (opts.fullscreen && modal.requestFullscreen && !document.fullscreenElement) {
+      modal.requestFullscreen().catch(() => {});
+    }
     
     if (ytId) {
       // YouTube embed
@@ -1654,9 +1722,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const video = document.createElement('video');
       video.id = 'videoPlayer';
       video.src = url;
-      video.controls = true;
-      video.autoplay = true;
-      video.style.cssText = 'width:100%;height:100%;background:#000;';
+      configureLoopingVideo(video);
+      video.style.cssText = 'width:100%;height:100%;background:#000;object-fit:contain;';
       video.onloadedmetadata = () => { if (loadingEl) loadingEl.style.display = 'none'; };
       video.onerror = () => {
         if (loadingEl) loadingEl.style.display = 'none';
