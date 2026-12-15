@@ -317,6 +317,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     return `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1`;
   }
 
+  function renderPostDescriptionHtml(item, isArticle = false) {
+    const raw = (item.content || item.description || '').trim();
+    if (!raw) return '';
+    return `
+      <div class="post-caption-row mat-doc-desc-row" onclick="event.stopPropagation()">
+        <div class="post-desc-toolbar">
+          <span class="post-desc-label">${isArticle ? 'Notes' : 'Description'}</span>
+          <div class="post-desc-font-controls" role="group" aria-label="Adjust description text size">
+            <button type="button" class="post-desc-font-btn post-desc-font-dec" onclick="event.stopPropagation(); window.adjustPostDescFont(-2)" title="Decrease text size" aria-label="Decrease description text size">A-</button>
+            <button type="button" class="post-desc-font-btn post-desc-font-inc" onclick="event.stopPropagation(); window.adjustPostDescFont(2)" title="Increase text size" aria-label="Increase description text size">A+</button>
+          </div>
+        </div>
+        <div class="post-caption-text" id="caption-${item.id}">${escapeHtml(raw)}</div>
+        <button type="button" class="post-more-btn" id="readmore-${item.id}" onclick="event.stopPropagation(); window.toggleDocCaption('${item.id}')" style="display:none;">More</button>
+      </div>
+    `;
+  }
+
   function renderGrid(items) {
     if (items.length === 0) {
       materialsGrid.innerHTML = `<div class="empty-state"><p>No ${isPastQuestions ? 'past questions' : 'materials'} found.</p></div>`;
@@ -403,23 +421,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       `;
 
       if (type === 'image') {
-        const caption = (item.content || item.description || '').trim();
-        
         cardHtml = `
           <div class="mat-card feed-item social-post" id="post-${item.id}" onclick="openImage('${item.id}')">
             ${btnHtml}
             <div class="post-image-wrapper">
-              <img class="post-img" src="${item.media_url}" alt="${item.title || item.subtopic}" loading="lazy">
+              <img class="post-img" src="${item.media_url}" alt="${escapeHtml(item.title || item.subtopic)}" loading="lazy">
             </div>
             <div class="post-content-wrapper">
-              <h3 class="post-title">${item.title || item.subtopic}</h3>
-              ${(item.subject || item.year || itemCategory) ? `<div class="mat-meta-row" style="margin-bottom:6px;flex-wrap:wrap;">${item.subject ? `<span class="mat-meta-item">${item.subject}</span>` : ''}${categoryBadgeHtml}${yearBadgeHtml}</div>` : ''}
-              ${caption ? `
-              <div class="post-caption-row">
-                <span class="post-caption-text" id="caption-${item.id}">${caption}</span>
-                <button class="post-more-btn" id="readmore-${item.id}" onclick="event.stopPropagation(); window.openImage('${item.id}')" style="display:none;">More</button>
-              </div>
-              ` : ''}
+              <h3 class="post-title">${escapeHtml(item.title || item.subtopic)}</h3>
+              ${(item.subject || item.year || itemCategory) ? `<div class="mat-meta-row" style="margin-bottom:6px;flex-wrap:wrap;">${item.subject ? `<span class="mat-meta-item">${escapeHtml(item.subject)}</span>` : ''}${categoryBadgeHtml}${yearBadgeHtml}</div>` : ''}
+              ${renderPostDescriptionHtml(item)}
               ${actionsHtml}
             </div>
           </div>
@@ -470,12 +481,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ${categoryBadgeHtml}
                 ${yearBadgeHtml}
               </div>
-              ${caption ? `
-              <div class="feed-caption-row post-caption-row" style="margin-bottom:0;">
-                <span class="feed-caption-text post-caption-text" id="caption-${item.id}">${escapeHtml(caption)}</span>
-                <button class="feed-more-btn post-more-btn" id="readmore-${item.id}" onclick="event.stopPropagation(); const d=window._videoUrlMap['${item.id}']; if(d) window.openVideoModal(d)" style="display:none;">More</button>
-              </div>
-              ` : ''}
+              ${renderPostDescriptionHtml(item)}
               ${actionsHtml}
             </div>
           </div>
@@ -522,12 +528,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ${categoryBadgeHtml}
                 ${yearBadgeHtml}
               </div>
-              ${docDescription ? `
-              <div class="post-caption-row mat-doc-desc-row" onclick="event.stopPropagation()">
-                <span class="post-caption-text" id="caption-${item.id}">${escapeHtml(docDescription)}</span>
-                <button type="button" class="post-more-btn" id="readmore-${item.id}" onclick="event.stopPropagation(); window.toggleDocCaption('${item.id}')" style="display:none;">More</button>
-              </div>
-              ` : ''}
+              ${renderPostDescriptionHtml(item)}
               ${actionsHtml}
             </div>
           </div>
@@ -546,9 +547,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="mat-text-badge" style="margin-bottom:0;"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg> Article</div>
                 ${categoryBadgeHtml}
               </div>
-              <h3 class="mat-text-title post-title">${item.title || item.subtopic}</h3>
-              <p class="mat-text-snippet" id="snippet-${item.id}">${content}</p>
-              <button class="post-more-btn" id="readmore-${item.id}" onclick="event.stopPropagation(); window.openText('${item.id}')" style="display:none; margin-bottom:var(--space-md);">More</button>
+              <h3 class="mat-text-title post-title">${escapeHtml(item.title || item.subtopic)}</h3>
+              ${renderPostDescriptionHtml(item, true)}
               <div class="mat-text-footer">
                 <div class="mat-meta-row" style="flex-wrap:wrap;">
                   <span>${readTime}</span>
@@ -568,7 +568,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Trigger PDF rendering
     setTimeout(renderPdfThumbnails, 100);
-    // Check captions for "Read More" button
+    // Sync description font sizes & check overflow for "More" buttons
+    syncPostDescFontButtons();
     setTimeout(checkCaptions, 150);
     // Attach scroll-based video autoplay observer
     setupFeedVideoAutoplay();
@@ -894,10 +895,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       panzoomInstance = Panzoom(img, {
         minScale: 1,
         maxScale: 5,
-        contain: 'outside',
+        step: 0.4,
         disablePan: true,
         animate: true
       });
+      setZoomUI(1);
     }
   }
 
@@ -953,23 +955,72 @@ document.addEventListener('DOMContentLoaded', async () => {
     ivDragHandle.addEventListener('click', () => toggleDetailsPanel());
   }
 
-  // ── Zoom Button ───────────────────────────────────────────
-  const ivZoomBtn      = document.getElementById('ivZoomBtn');
+  // ── Zoom Toolbar (+ / - / Reset / Pinch / Double-Tap) ─────────
+  const ivZoomInBtn    = document.getElementById('ivZoomInBtn');
+  const ivZoomOutBtn   = document.getElementById('ivZoomOutBtn');
   const ivZoomResetBtn = document.getElementById('ivZoomResetBtn');
-  let ivZoomed = false;
+  const ivPanzoomStage = document.querySelector('.iv-panzoom-stage');
+  const viewerImgEl    = document.getElementById('viewerImg');
+  let isClampingPan = false;
 
-  function setZoomState(zoomed) {
-    ivZoomed = zoomed;
-    if (ivZoomBtn)      ivZoomBtn.style.display      = zoomed ? 'none' : 'flex';
-    if (ivZoomResetBtn) ivZoomResetBtn.style.display  = zoomed ? 'flex' : 'none';
+  function setZoomUI(scale) {
+    const s = Math.max(1, Number(scale) || 1);
+    const pct = Math.round(s * 100);
+    if (ivZoomResetBtn) {
+      ivZoomResetBtn.textContent = `${pct}%`;
+      ivZoomResetBtn.title = s > 1.03 ? 'Reset zoom to fit' : 'Fit to screen (100%)';
+    }
+    if (ivZoomOutBtn) ivZoomOutBtn.disabled = s <= 1.03;
+    if (ivZoomInBtn) ivZoomInBtn.disabled = s >= 4.95;
   }
 
-  if (ivZoomBtn) {
-    ivZoomBtn.addEventListener('click', (e) => {
+  function clampZoomedPan(scale) {
+    if (!panzoomInstance || !ivPanzoomStage || !viewerImgEl || isClampingPan) return;
+    if (scale <= 1.03) {
+      const pan = panzoomInstance.getPan();
+      if (Math.abs(pan.x) > 1 || Math.abs(pan.y) > 1) {
+        isClampingPan = true;
+        panzoomInstance.pan(0, 0, { animate: false, force: true });
+        isClampingPan = false;
+      }
+      return;
+    }
+    const imgW = viewerImgEl.offsetWidth || 0;
+    const imgH = viewerImgEl.offsetHeight || 0;
+    const stageW = ivPanzoomStage.clientWidth || 0;
+    const stageH = ivPanzoomStage.clientHeight || 0;
+    if (!imgW || !imgH || !stageW || !stageH) return;
+    const maxX = Math.max(0, (imgW * scale - stageW) / (2 * scale));
+    const maxY = Math.max(0, (imgH * scale - stageH) / (2 * scale));
+    const pan = panzoomInstance.getPan();
+    const clampedX = Math.max(-maxX, Math.min(maxX, pan.x));
+    const clampedY = Math.max(-maxY, Math.min(maxY, pan.y));
+    if (Math.abs(clampedX - pan.x) > 1 || Math.abs(clampedY - pan.y) > 1) {
+      isClampingPan = true;
+      panzoomInstance.pan(clampedX, clampedY, { animate: false, force: true });
+      isClampingPan = false;
+    }
+  }
+
+  if (ivZoomInBtn) {
+    ivZoomInBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (panzoomInstance) {
-        panzoomInstance.zoom(2.5, { animate: true });
-        setZoomState(true);
+      if (!panzoomInstance) return;
+      const next = Math.min(5, (panzoomInstance.getScale() || 1) + 0.5);
+      panzoomInstance.zoom(next, { animate: true });
+    });
+  }
+
+  if (ivZoomOutBtn) {
+    ivZoomOutBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!panzoomInstance) return;
+      const cur = panzoomInstance.getScale() || 1;
+      const next = cur - 0.5;
+      if (next <= 1.05) {
+        panzoomInstance.reset({ animate: true });
+      } else {
+        panzoomInstance.zoom(next, { animate: true });
       }
     });
   }
@@ -979,27 +1030,31 @@ document.addEventListener('DOMContentLoaded', async () => {
       e.stopPropagation();
       if (panzoomInstance) {
         panzoomInstance.reset({ animate: true });
-        setZoomState(false);
       }
     });
   }
 
-  // Sync zoom buttons & lock panning at 1x so scrolling never shakes the image
-  const viewerImgEl = document.getElementById('viewerImg');
+  // Sync zoom controls, clamp pan within frame, and lock panning at 1x so scrolling never shakes
   if (viewerImgEl) {
+    viewerImgEl.addEventListener('load', () => {
+      if (panzoomInstance) {
+        panzoomInstance.setOptions({ disablePan: true });
+        panzoomInstance.reset({ animate: false });
+      }
+      setZoomUI(1);
+    });
     viewerImgEl.addEventListener('panzoomchange', (e) => {
       const scale = (e.detail && e.detail.scale) || (panzoomInstance ? panzoomInstance.getScale() : 1);
       const zoomed = scale > 1.03;
-      setZoomState(zoomed);
+      setZoomUI(scale);
       if (panzoomInstance) {
         panzoomInstance.setOptions({ disablePan: !zoomed });
-        if (!zoomed) {
-          const pan = panzoomInstance.getPan();
-          if (Math.abs(pan.x) > 1 || Math.abs(pan.y) > 1) {
-            panzoomInstance.pan(0, 0, { animate: false, force: true });
-          }
-        }
+        clampZoomedPan(scale);
       }
+    });
+    viewerImgEl.addEventListener('panzoompan', (e) => {
+      const scale = (e.detail && e.detail.scale) || (panzoomInstance ? panzoomInstance.getScale() : 1);
+      clampZoomedPan(scale);
     });
     viewerImgEl.addEventListener('dblclick', (e) => {
       e.stopPropagation();
@@ -1020,7 +1075,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       panzoomInstance.setOptions({ disablePan: true });
       panzoomInstance.reset({ animate: false });
     }
-    setZoomState(false);
+    setZoomUI(1);
   };
 
   // ── Font Size Settings ────────────────────────────────────
@@ -1045,7 +1100,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   const trFontLabel       = document.getElementById('trFontLabel');
   const trDescEl          = document.getElementById('trBody');
 
+  function syncPostDescFontButtons() {
+    document.querySelectorAll('.post-desc-font-dec').forEach(btn => {
+      btn.disabled = ivFontSize <= IV_FONT_MIN;
+    });
+    document.querySelectorAll('.post-desc-font-inc').forEach(btn => {
+      btn.disabled = ivFontSize >= IV_FONT_MAX;
+    });
+  }
+
   function applyIvFontSize() {
+    document.documentElement.style.setProperty('--pt-post-desc-size', ivFontSize + 'px');
     if (ivDescEl) ivDescEl.style.fontSize = ivFontSize + 'px';
     if (trDescEl) trDescEl.style.fontSize = ivFontSize + 'px';
     
@@ -1056,9 +1121,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (trFontLabel) trFontLabel.textContent = ivFontSize + 'px';
     if (trFontDecrease) trFontDecrease.disabled = ivFontSize <= IV_FONT_MIN;
     if (trFontIncrease) trFontIncrease.disabled = ivFontSize >= IV_FONT_MAX;
-    
+
+    syncPostDescFontButtons();
     localStorage.setItem(IV_FONT_KEY, ivFontSize);
+    setTimeout(checkCaptions, 20);
   }
+
+  window.adjustPostDescFont = (delta) => {
+    const next = Math.max(IV_FONT_MIN, Math.min(IV_FONT_MAX, ivFontSize + delta));
+    if (next === ivFontSize) return;
+    ivFontSize = next;
+    applyIvFontSize();
+  };
 
   // Apply saved size on load
   applyIvFontSize();
@@ -1349,13 +1423,20 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
   // --- Social Interactions --- //
 
-  // Re-check caption overflow after render
+  // Re-check caption overflow after render or font resize
   function checkCaptions() {
     document.querySelectorAll('.post-caption-text, .mat-text-snippet').forEach(el => {
-      if (el.scrollHeight > el.clientHeight + 2) {
-        const id = el.id.replace('caption-', '').replace('snippet-', '');
-        const btn = document.getElementById(`readmore-${id}`);
-        if (btn) btn.style.display = 'inline-block';
+      const id = el.id.replace('caption-', '').replace('snippet-', '');
+      const btn = document.getElementById(`readmore-${id}`);
+      if (!btn) return;
+      if (el.classList.contains('expanded')) {
+        btn.style.display = 'inline-block';
+        btn.textContent = 'Less';
+      } else if (el.scrollHeight > el.clientHeight + 2) {
+        btn.style.display = 'inline-block';
+        btn.textContent = 'More';
+      } else {
+        btn.style.display = 'none';
       }
     });
   }
