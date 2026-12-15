@@ -792,8 +792,83 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch { /* ignore */ }
     };
 
-    const mountTaStudentPortalSwitchers = () => {
+    const tuneTaAdminSidebar = (taCourses = []) => {
+      if (!isAdminSidebar || isTaPage) return;
+      const canAttendance = Array.isArray(taCourses)
+        ? taCourses.some(c => c.can_take_attendance)
+        : true;
+      const brandLabel = document.querySelector('.navbar-brand span');
+      if (brandLabel && brandLabel.textContent.trim() === 'Admin Portal') {
+        brandLabel.textContent = 'TA Portal';
+      }
+      const sidebarNav = document.querySelector('.sidebar-nav');
+      if (sidebarNav) {
+        sidebarNav.innerHTML = '';
+        const taSection = document.createElement('div');
+        taSection.className = 'sidebar-section';
+        taSection.innerHTML = `
+          <div class="sidebar-section-title">TA Portal</div>
+          <a href="ta.html" class="sidebar-link">
+            <span class="sidebar-icon"><span style="font-weight:800;font-size:12px;">TA</span></span>
+            TA Portal
+          </a>
+          ${canAttendance ? `
+          <a href="admin-attendance.html" class="sidebar-link ${currentFile === 'admin-attendance.html' ? 'active' : ''}">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
+            Attendance
+          </a>` : ''}
+        `;
+        const viewStuLink = document.createElement('a');
+        viewStuLink.href = 'dashboard.html';
+        viewStuLink.className = 'sidebar-link';
+        viewStuLink.style.cssText = 'margin-top:var(--space-sm);border-top:1px solid var(--border);padding-top:var(--space-sm);';
+        viewStuLink.innerHTML = `
+          <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>
+          View as Student
+        `;
+        viewStuLink.addEventListener('click', () => setTaViewMode('student'));
+        taSection.appendChild(viewStuLink);
+        sidebarNav.appendChild(taSection);
+
+        const accDiv = document.createElement('div');
+        accDiv.className = 'sidebar-section';
+        accDiv.innerHTML = `
+          <div class="sidebar-section-title">Account</div>
+          <a href="profile.html" class="sidebar-link">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+            My Profile
+          </a>
+        `;
+        sidebarNav.appendChild(accDiv);
+      }
+
+      const dropdownMenu = document.getElementById('userDropdownMenu');
+      if (dropdownMenu && !document.getElementById('ptTaDropdownStudentLink')) {
+        const divider = document.createElement('div');
+        divider.className = 'dropdown-divider';
+        const stuLink = document.createElement('a');
+        stuLink.id = 'ptTaDropdownStudentLink';
+        stuLink.className = 'dropdown-item';
+        stuLink.href = 'dashboard.html';
+        stuLink.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> View as Student`;
+        stuLink.addEventListener('click', () => setTaViewMode('student'));
+        const lastDivider = [...dropdownMenu.querySelectorAll('.dropdown-divider')].pop();
+        if (lastDivider) {
+          dropdownMenu.insertBefore(divider, lastDivider);
+          dropdownMenu.insertBefore(stuLink, lastDivider);
+        } else {
+          dropdownMenu.appendChild(divider);
+          dropdownMenu.appendChild(stuLink);
+        }
+      }
+    };
+
+    const mountTaStudentPortalSwitchers = (taCourses = null) => {
       if (isTaPage) return;
+      if (isAdminSidebar) {
+        tuneTaAdminSidebar(taCourses);
+        return;
+      }
 
       const sidebarNav = document.querySelector('.sidebar-nav');
       if (sidebarNav && !document.getElementById('ptTaSidebarSection')) {
@@ -869,7 +944,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     if (localStorage.getItem('preptrack_is_ta') === 'true') {
-      mountTaStudentPortalSwitchers();
+      mountTaStudentPortalSwitchers(null);
     }
 
     // Always verify live TA status so newly promoted or removed TAs update immediately
@@ -881,7 +956,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (Array.isArray(data) && data.length > 0) {
             localStorage.setItem('preptrack_is_ta', 'true');
             localStorage.setItem('ntc_is_ta', 'true');
-            mountTaStudentPortalSwitchers();
+            mountTaStudentPortalSwitchers(data);
           } else {
             localStorage.removeItem('preptrack_is_ta');
             localStorage.removeItem('ntc_is_ta');

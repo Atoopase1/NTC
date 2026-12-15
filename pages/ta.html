@@ -181,9 +181,9 @@
             <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></span>
             Course Students
           </a>
-          <a href="#attSection" class="sidebar-link" id="navAttLink" hidden>
+          <a href="admin-attendance.html" class="sidebar-link" id="navAttLink" hidden>
             <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
-            Attendance
+            Attendance Console
           </a>
           <a href="#resSection" class="sidebar-link" id="navResLink" hidden>
             <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
@@ -250,7 +250,10 @@
       <section class="admin-card ta-section-card" id="attSection" hidden>
         <div class="ta-section-head">
           <h2>Attendance</h2>
-          <button type="button" class="btn btn-outline btn-sm" id="printTaAttBtn" hidden>Print Attendance</button>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <a href="admin-attendance.html" class="btn btn-primary btn-sm">Open Full Attendance Console</a>
+            <button type="button" class="btn btn-outline btn-sm" id="printTaAttBtn" hidden>Print Attendance</button>
+          </div>
         </div>
         <div class="ta-grid-form">
           <input id="sesTitle" class="admin-input" placeholder="Session title" maxlength="120">
@@ -323,7 +326,7 @@
   </div>
 
   <script src="../js/supabase.js?v=7"></script>
-  <script src="../js/app.js?v=12"></script>
+  <script src="../js/app.js?v=13"></script>
   <script src="../js/attendance-assist.js?v=1"></script>
   <script src="../js/report-pdf.js?v=3"></script>
   <script src="../js/print-report.js?v=3"></script>

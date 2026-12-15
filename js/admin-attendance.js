@@ -23,11 +23,12 @@
   window.adminAttendance.handleCreateCourse = handleCreateCourse;
   window.adminAttendance.handleUpdateCourse = handleUpdateCourse;
 
-  // Protect admin or lecturer route (allow local development without forced redirect loop)
+  // Protect admin, lecturer, or attendance-permitted TA route (allow local development without forced redirect loop)
   const isAdmin = localStorage.getItem('preptrack_is_admin') === 'true' || localStorage.getItem('ntc_is_admin') === 'true';
   const isLecturerLocal = localStorage.getItem('preptrack_user_role') === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
+  const isTaLocal = localStorage.getItem('preptrack_is_ta') === 'true' || localStorage.getItem('ntc_is_ta') === 'true';
   const isLocalEnv = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
-  if (!isAdmin && !isLecturerLocal && !isLocalEnv) {
+  if (!isAdmin && !isLecturerLocal && !isTaLocal && !isLocalEnv) {
     window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
     return;
   }
@@ -35,6 +36,8 @@
   // State
   let currentAccessContext = null;
   let isScopedLecturer = false;
+  let isScopedTA = false;
+  let taLecturerByCourseId = new Map();
   let activeRealtimeChannel = null;
   let masterRealtimeChannel = null;
   let allCourses = [];               // [{ id, name, studentCount, sessionsHeld, classAverage, enrolledStudents: [] }]
@@ -181,16 +184,35 @@
           }
         }
         isScopedLecturer = Boolean(currentAccessContext.isLecturer && !currentAccessContext.isSuperAdmin);
+        const taAttCourses = (currentAccessContext.taCourses || []).filter(c => c.can_take_attendance);
+        isScopedTA = Boolean(
+          currentAccessContext.isTA &&
+          taAttCourses.length > 0 &&
+          !currentAccessContext.isSuperAdmin &&
+          !currentAccessContext.isAdmin &&
+          !currentAccessContext.isLecturer
+        );
+        taLecturerByCourseId = new Map(taAttCourses.map(c => [String(c.subject_id), c.lecturer_id || null]));
         const canAccessAttendance = currentAccessContext.isSuperAdmin ||
           currentAccessContext.isLecturer ||
+          isScopedTA ||
           (currentAccessContext.isAdmin && (window.hasAdminPermission ? window.hasAdminPermission('manage_attendance') : true));
         if (!canAccessAttendance && !isLocalEnv) {
           window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
           return;
         }
+        if (isScopedTA) {
+          const lecNames = [...new Set(taAttCourses.map(c => c.lecturer_name).filter(Boolean))];
+          const subEl = document.querySelector('.admin-header-title p');
+          if (subEl) {
+            subEl.textContent = lecNames.length
+              ? `TA Attendance Console — Serving ${lecNames.join(', ')} (assigned courses only).`
+              : 'TA Attendance Console — Managing assigned lecturer courses only.';
+          }
+        }
       }
 
-      if (isScopedLecturer) {
+      if (isScopedLecturer || isScopedTA) {
         const addBtnEl = document.getElementById('addCourseBtn');
         if (addBtnEl) addBtnEl.style.display = 'none';
       }
@@ -259,11 +281,13 @@
         return !deletedKeys.has(nameKey) && !deletedKeys.has(idKey);
       });
 
-      // Persist the clean master list
-      try {
-        localStorage.setItem('preptrack_master_courses', JSON.stringify(subjects));
-        localStorage.setItem('preptrack_subjects_cache', JSON.stringify(subjects));
-      } catch (e) { }
+      // Persist the clean master list (admins only, never overwrite with course-scoped subset)
+      if (!isScopedLecturer && !isScopedTA) {
+        try {
+          localStorage.setItem('preptrack_master_courses', JSON.stringify(subjects));
+          localStorage.setItem('preptrack_subjects_cache', JSON.stringify(subjects));
+        } catch (e) { }
+      }
 
       // 2. Fetch Sessions (Safely wrapped)
       allSessions = [];
@@ -316,6 +340,22 @@
         const allowedNames = new Set((currentAccessContext.assignedSubjectNames || []).map(n => String(n).trim().toLowerCase()));
         subjects = subjects.filter(s => allowedIds.has(String(s.id)) || allowedNames.has(String(s.name || '').trim().toLowerCase()));
         allSessions = (allSessions || []).filter(s => (s.subject_id && allowedIds.has(String(s.subject_id))) || (s.subject && allowedNames.has(String(s.subject).trim().toLowerCase())));
+        const allowedSessIds = new Set(allSessions.map(s => String(s.id)));
+        allSubmissions = (allSubmissions || []).filter(sub => (sub.course_id && allowedIds.has(String(sub.course_id))) || allowedSessIds.has(String(sub.session_id)));
+      } else if (isScopedTA && currentAccessContext) {
+        const taAttCourses = (currentAccessContext.taCourses || []).filter(c => c.can_take_attendance);
+        const allowedIds = new Set(taAttCourses.map(c => String(c.subject_id)));
+        const allowedNames = new Set(taAttCourses.map(c => String(c.subject_name || '').trim().toLowerCase()));
+        const nameToId = new Map(taAttCourses.map(c => [String(c.subject_name || '').trim().toLowerCase(), String(c.subject_id)]));
+        const uid = String(currentAccessContext.user.id);
+        subjects = subjects.filter(s => allowedIds.has(String(s.id)) || allowedNames.has(String(s.name || '').trim().toLowerCase()));
+        allSessions = (allSessions || []).filter(s => {
+          const sid = s.subject_id ? String(s.subject_id) : nameToId.get(String(s.subject || '').trim().toLowerCase());
+          if (!sid || !allowedIds.has(sid)) return false;
+          const reqLec = taLecturerByCourseId.get(sid);
+          if (!reqLec) return true;
+          return !s.lecturer_id || String(s.lecturer_id) === String(reqLec) || String(s.created_by) === String(reqLec) || String(s.created_by) === uid;
+        });
         const allowedSessIds = new Set(allSessions.map(s => String(s.id)));
         allSubmissions = (allSubmissions || []).filter(sub => (sub.course_id && allowedIds.has(String(sub.course_id))) || allowedSessIds.has(String(sub.session_id)));
       }
@@ -650,7 +690,7 @@
         <div class="course-card" data-course-id="${escapeHtml(course.id)}" data-course-name="${escapeHtml(course.name)}" onclick="window.adminAttendance.openCourseRanking('${course.id}')" title="Click to open attendance rankings for ${escapeHtml(course.name)}">
           <div class="course-card-header">
             <h3 class="course-card-title">${escapeHtml(course.name)}</h3>
-            ${!isScopedLecturer ? `<div class="course-card-actions" onclick="event.stopPropagation()">
+            ${(!isScopedLecturer && !isScopedTA) ? `<div class="course-card-actions" onclick="event.stopPropagation()">
               <button type="button" class="course-card-btn" title="Edit Course Name" onclick="window.adminAttendance.openEditCourseModal('${course.id}', '${escapeJs(course.name)}')">
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
               </button>
@@ -2019,11 +2059,12 @@
     const sessionDate = startTimeVal.split('T')[0];
 
     const matchedCourse = allCourses.find(c => String(c.name).trim().toLowerCase() === String(subject).trim().toLowerCase());
+    const taAssignedLec = (isScopedTA && matchedCourse) ? (taLecturerByCourseId.get(String(matchedCourse.id)) || null) : null;
     const payload = {
       title,
       subject,
       subject_id: matchedCourse ? matchedCourse.id : null,
-      lecturer_id: (currentAccessContext && currentAccessContext.user) ? currentAccessContext.user.id : null,
+      lecturer_id: isScopedTA ? taAssignedLec : ((currentAccessContext && currentAccessContext.user) ? currentAccessContext.user.id : null),
       session_date: sessionDate,
       start_time: new Date(startTimeVal).toISOString(),
       end_time: new Date(endTimeVal).toISOString(),
@@ -2888,8 +2929,10 @@
     const enrolledIds = new Set(
       allPreferences.filter(p => String(p.subject_id) === String(course.id)).map(p => String(p.user_id))
     );
+    const selfUid = currentAccessContext?.user?.id ? String(currentAccessContext.user.id) : null;
     const enrolledStudents = allProfiles.filter(p =>
       (!p.role || p.role === 'student') &&
+      (!isScopedTA || !selfUid || String(p.id) !== selfUid) &&
       (enrolledIds.has(String(p.id)) || (p.course && p.course.trim().toLowerCase() === course.name.trim().toLowerCase()))
     ).sort((a, b) => (a.full_name || a.email || '').localeCompare(b.full_name || b.email || ''));
 
@@ -2934,11 +2977,12 @@
     }
     const start = new Date(`${dateVal}T08:00:00`);
     const end = new Date(`${dateVal}T23:59:00`);
+    const taAssignedLec = isScopedTA ? (taLecturerByCourseId.get(String(course.id)) || null) : null;
     const payload = {
       title: `${course.name} — Roll Call (${dateVal})`,
       subject: course.name,
       subject_id: course.id,
-      lecturer_id: (currentAccessContext && currentAccessContext.user) ? currentAccessContext.user.id : null,
+      lecturer_id: isScopedTA ? taAssignedLec : ((currentAccessContext && currentAccessContext.user) ? currentAccessContext.user.id : null),
       session_date: dateVal,
       start_time: start.toISOString(),
       end_time: end.toISOString(),

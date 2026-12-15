@@ -685,6 +685,253 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
 $$;
 
 
+-- ── 8b. Full Admin/Lecturer Attendance parity for TAs (course + lecturer scoped) ─
+
+CREATE OR REPLACE FUNCTION public.ta_can_manage_session_row(
+  p_subject_id uuid,
+  p_subject text,
+  p_lecturer_id uuid,
+  p_created_by uuid
+)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.course_assistants ca
+    WHERE ca.student_id = auth.uid()
+      AND ca.subject_id = public.session_subject_id(p_subject_id, p_subject)
+      AND public.ta_can(ca.subject_id, 'attendance')
+      AND (
+        ca.lecturer_id IS NULL
+        OR p_lecturer_id IS NULL
+        OR p_lecturer_id = ca.lecturer_id
+        OR p_created_by IN (ca.lecturer_id, auth.uid())
+      )
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.ta_can_view_student_row(p_student_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.course_assistants ca
+    WHERE ca.student_id = auth.uid()
+      AND public.ta_can(ca.subject_id, 'students_or_staff')
+      AND public.student_in_course(p_student_id, ca.subject_id)
+  );
+$$;
+
+-- Automatically pin subject_id and served lecturer_id when a TA creates a session directly
+CREATE OR REPLACE FUNCTION public.ta_stamp_session_defaults()
+RETURNS trigger AS $$
+DECLARE
+  v_sid uuid;
+  v_lec uuid;
+BEGIN
+  IF NOT (public.is_super_admin() OR public.is_active_admin() OR public.is_active_lecturer()) THEN
+    v_sid := public.session_subject_id(NEW.subject_id, NEW.subject);
+    IF v_sid IS NOT NULL AND public.ta_can(v_sid, 'attendance') THEN
+      SELECT ca.lecturer_id INTO v_lec
+      FROM public.course_assistants ca
+      WHERE ca.student_id = auth.uid() AND ca.subject_id = v_sid
+      LIMIT 1;
+      NEW.subject_id := COALESCE(NEW.subject_id, v_sid);
+      IF v_lec IS NOT NULL THEN
+        NEW.lecturer_id := v_lec;
+      END IF;
+      NEW.created_by := COALESCE(NEW.created_by, auth.uid());
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+DROP TRIGGER IF EXISTS trg_ta_stamp_session_defaults ON public.attendance_sessions;
+CREATE TRIGGER trg_ta_stamp_session_defaults
+  BEFORE INSERT ON public.attendance_sessions
+  FOR EACH ROW EXECUTE FUNCTION public.ta_stamp_session_defaults();
+
+-- Extend profiles & enrollments SELECT RLS to allow TAs to view students in their granted courses
+DROP POLICY IF EXISTS "profiles_select_scoped" ON public.profiles;
+CREATE POLICY "profiles_select_scoped"
+  ON public.profiles FOR SELECT
+  USING (
+    auth.uid() = id
+    OR public.is_super_admin()
+    OR (public.is_active_admin() AND role = 'student')
+    OR (public.is_active_lecturer() AND public.lecturer_teaches_student(id))
+    OR (public.ta_can_view_student_row(id) AND COALESCE(role, 'student') = 'student')
+  );
+
+DROP POLICY IF EXISTS "scp_select_scoped" ON public.student_course_preferences;
+CREATE POLICY "scp_select_scoped"
+  ON public.student_course_preferences FOR SELECT
+  USING (
+    auth.uid() = user_id
+    OR public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, NULL))
+    OR public.ta_can(subject_id, 'students_or_staff')
+  );
+
+-- Extend attendance_sessions policies for TAs with attendance permission
+DROP POLICY IF EXISTS "attendance_sessions_insert_scoped" ON public.attendance_sessions;
+CREATE POLICY "attendance_sessions_insert_scoped"
+  ON public.attendance_sessions FOR INSERT
+  WITH CHECK (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject))
+    OR public.ta_can(public.session_subject_id(subject_id, subject), 'attendance')
+  );
+
+DROP POLICY IF EXISTS "attendance_sessions_update_scoped" ON public.attendance_sessions;
+CREATE POLICY "attendance_sessions_update_scoped"
+  ON public.attendance_sessions FOR UPDATE
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject))
+    OR public.ta_can_manage_session_row(subject_id, subject, lecturer_id, created_by)
+  )
+  WITH CHECK (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject))
+    OR public.ta_can_manage_session_row(subject_id, subject, lecturer_id, created_by)
+  );
+
+DROP POLICY IF EXISTS "attendance_sessions_delete_scoped" ON public.attendance_sessions;
+CREATE POLICY "attendance_sessions_delete_scoped"
+  ON public.attendance_sessions FOR DELETE
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject))
+    OR public.ta_can_manage_session_row(subject_id, subject, lecturer_id, created_by)
+  );
+
+-- Extend attendance_submissions policies for TAs managing sessions in their granted courses
+DROP POLICY IF EXISTS "attendance_submissions_select_scoped" ON public.attendance_submissions;
+CREATE POLICY "attendance_submissions_select_scoped"
+  ON public.attendance_submissions FOR SELECT
+  USING (
+    auth.uid() = user_id
+    OR public.is_super_admin()
+    OR public.is_active_admin()
+    OR (
+      public.is_active_lecturer()
+      AND EXISTS (
+        SELECT 1 FROM public.attendance_sessions s
+        WHERE s.id = session_id AND public.lecturer_has_course(s.subject_id, s.subject)
+      )
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.attendance_sessions s
+      WHERE s.id = session_id AND public.ta_can_manage_session_row(s.subject_id, s.subject, s.lecturer_id, s.created_by)
+    )
+  );
+
+DROP POLICY IF EXISTS "attendance_submissions_insert_scoped" ON public.attendance_submissions;
+CREATE POLICY "attendance_submissions_insert_scoped"
+  ON public.attendance_submissions FOR INSERT
+  WITH CHECK (
+    auth.uid() = user_id
+    OR public.is_super_admin()
+    OR public.is_active_admin()
+    OR (
+      public.is_active_lecturer()
+      AND EXISTS (
+        SELECT 1 FROM public.attendance_sessions s
+        WHERE s.id = session_id AND public.lecturer_has_course(s.subject_id, s.subject)
+      )
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.attendance_sessions s
+      WHERE s.id = session_id AND public.ta_can_manage_session_row(s.subject_id, s.subject, s.lecturer_id, s.created_by)
+    )
+  );
+
+DROP POLICY IF EXISTS "attendance_submissions_update_scoped" ON public.attendance_submissions;
+CREATE POLICY "attendance_submissions_update_scoped"
+  ON public.attendance_submissions FOR UPDATE
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (
+      public.is_active_lecturer()
+      AND EXISTS (
+        SELECT 1 FROM public.attendance_sessions s
+        WHERE s.id = session_id AND public.lecturer_has_course(s.subject_id, s.subject)
+      )
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.attendance_sessions s
+      WHERE s.id = session_id AND public.ta_can_manage_session_row(s.subject_id, s.subject, s.lecturer_id, s.created_by)
+    )
+  );
+
+DROP POLICY IF EXISTS "attendance_submissions_delete_scoped" ON public.attendance_submissions;
+CREATE POLICY "attendance_submissions_delete_scoped"
+  ON public.attendance_submissions FOR DELETE
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (
+      public.is_active_lecturer()
+      AND EXISTS (
+        SELECT 1 FROM public.attendance_sessions s
+        WHERE s.id = session_id AND public.lecturer_has_course(s.subject_id, s.subject)
+      )
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.attendance_sessions s
+      WHERE s.id = session_id AND public.ta_can_manage_session_row(s.subject_id, s.subject, s.lecturer_id, s.created_by)
+    )
+  );
+
+-- Extend attendance_count_adjustments & set_attendance_count for TAs with attendance permission
+CREATE TABLE IF NOT EXISTS public.attendance_count_adjustments (
+  subject_id uuid NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  student_id uuid NOT NULL,
+  adjustment integer NOT NULL,
+  updated_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (subject_id, student_id)
+);
+ALTER TABLE public.attendance_count_adjustments ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "attendance_counts_select" ON public.attendance_count_adjustments;
+CREATE POLICY "attendance_counts_select" ON public.attendance_count_adjustments FOR SELECT
+  USING (
+    public.is_active_admin()
+    OR public.lecturer_has_course(subject_id, NULL)
+    OR public.ta_can(subject_id, 'attendance')
+  );
+
+CREATE OR REPLACE FUNCTION public.set_attendance_count(p_subject_id uuid, p_student_id uuid, p_adjustment integer)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT COALESCE(
+    public.is_active_admin()
+    OR public.lecturer_has_course(p_subject_id, NULL)
+    OR public.ta_can(p_subject_id, 'attendance'),
+    false
+  ) THEN
+    RAISE EXCEPTION 'You are not allowed to edit attendance counts for this course';
+  END IF;
+  IF p_student_id IS NULL OR p_adjustment IS NULL OR abs(p_adjustment) > 1000 THEN
+    RAISE EXCEPTION 'Invalid attendance count';
+  END IF;
+  IF p_adjustment = 0 THEN
+    DELETE FROM public.attendance_count_adjustments WHERE subject_id = p_subject_id AND student_id = p_student_id;
+  ELSE
+    INSERT INTO public.attendance_count_adjustments VALUES (p_subject_id, p_student_id, p_adjustment, auth.uid(), now())
+    ON CONFLICT (subject_id, student_id) DO UPDATE SET
+      adjustment = EXCLUDED.adjustment, updated_by = EXCLUDED.updated_by, updated_at = now();
+  END IF;
+END $$;
+
+
 -- ── 9. Grants ─────────────────────────────────────────────────────────────────
 
 REVOKE ALL ON FUNCTION public.admin_list_lecturers_and_courses() FROM PUBLIC;
@@ -693,6 +940,8 @@ REVOKE ALL ON FUNCTION public.lecturer_search_ta_candidates(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ta_course_assessments(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ta_assessment_scores(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ta_save_assessment_score(uuid, uuid, numeric) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ta_can_manage_session_row(uuid, text, uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ta_can_view_student_row(uuid) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION public.admin_list_lecturers_and_courses() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_list_course_assistants(uuid) TO authenticated;
@@ -700,6 +949,8 @@ GRANT EXECUTE ON FUNCTION public.lecturer_search_ta_candidates(text) TO authenti
 GRANT EXECUTE ON FUNCTION public.ta_course_assessments(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ta_assessment_scores(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ta_save_assessment_score(uuid, uuid, numeric) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ta_can_manage_session_row(uuid, text, uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ta_can_view_student_row(uuid) TO authenticated;
 
 COMMIT;
 
