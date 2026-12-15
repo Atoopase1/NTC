@@ -375,9 +375,6 @@ document.addEventListener('DOMContentLoaded', async () => {
               <button class="btn-icon" title="View Centralized Academic Profile" onclick="window.viewStudentResults('${student.id}', '${name.replace(/'/g, "\\'")}', '${email}')">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
-              ${(accessContext.isLecturer || accessContext.isAdmin || accessContext.isSuperAdmin) ? `
-                <button class="btn-icon" title="Promote / Manage Teaching Assistant" aria-label="Promote / Manage Teaching Assistant" style="font-weight:800;font-size:12px;" onclick="window.openTaModal('${student.id}')">TA</button>
-              ` : ''}
               ${!isScopedLecturer ? `
                 <button class="btn-icon" title="Course Enrollments &amp; Academic Details" onclick="window.openEnrollmentModal('${student.id}')">
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
@@ -395,23 +392,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     tbody.innerHTML = html;
-  };
-
-  // Courses this user teaches (for Lecturer) or lecturer selection + permissions (for Admin/Super Admin).
-  window.openTaModal = (studentId) => {
-    const student = allStudents.find(s => s.id === studentId);
-    if (!student) return;
-    if (!isScopedLecturer && window.openAdminPromoteStudentToTaModal) {
-      window.openAdminPromoteStudentToTaModal(student);
-      return;
-    }
-    const enrolled = new Set(allEnrollments.filter(e => e.user_id === studentId).map(e => String(e.subject_id)));
-    const assigned = new Set((accessContext.assignedSubjectIds || []).map(String));
-    const legacy = String(student.course || '').trim().toLowerCase();
-    const courses = allSubjects.filter(s =>
-      (accessContext.isSuperAdmin || assigned.has(String(s.id))) &&
-      (enrolled.has(String(s.id)) || (legacy && s.name.trim().toLowerCase() === legacy)));
-    window.showTaDialog(student, courses);
   };
 
   // ─── Search & Sort ────────────────────────────────────────────────────────────
@@ -713,15 +693,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   };
   document.getElementById('printBtn')?.addEventListener('click', printStudentReport);
-
-  // ─── TA Management (Super Admin & Active Admins) ────────────────────────────
-  const taManageBtn = document.getElementById('taManageBtn');
-  if (taManageBtn && (accessContext.isSuperAdmin || accessContext.isAdmin) && window.openTaManagement) {
-    taManageBtn.hidden = false;
-    taManageBtn.addEventListener('click', () => window.openTaManagement({
-      getData: () => ({ students: allStudents, enrollments: allEnrollments, subjects: allSubjects })
-    }));
-  }
 
   // ─── Programmes (admins create and manage; students only choose) ────────────
   const programmesModal = document.getElementById('programmesModal');

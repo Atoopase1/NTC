@@ -232,24 +232,30 @@
     await load();
   };
 
-  // ── 2. Shared Admin UI: Search Student -> Select Lecturer -> Courses & Perms ─
+  // ── 2. Shared Admin/Lecturer UI: Search Student -> Select Lecturer -> Courses & Perms ─
   window.mountPromoteStudentToTa = async (container, options = {}) => {
     if (!container) return;
     const client = window.getSupabaseClient?.();
     if (!client) return;
 
-    const { preselectedStudent = null, localStudents = null, onSaved = null } = options;
+    const {
+      preselectedStudent = null,
+      preselectedLecturer = null,
+      isLecturerSelf = false,
+      localStudents = null,
+      onSaved = null
+    } = options;
 
     container.innerHTML = `
       <div class="ta-promote-panel">
         <div class="ta-find" data-step-student>
-          <label class="ta-step-label">1. Search Student to Promote</label>
+          <label class="ta-step-label">1. Search Student to Add / Promote as TA</label>
           <input type="search" class="admin-input ta-stu-search" placeholder="Search student by name, index number or email..." autocomplete="off">
           <div class="ta-results ta-stu-results" hidden></div>
           <div class="ta-chosen ta-stu-chosen" hidden></div>
         </div>
 
-        <div style="margin-bottom:var(--space-sm);">
+        <div style="margin-bottom:var(--space-sm);" ${preselectedLecturer ? 'hidden' : ''}>
           <label class="ta-step-label">2. Select Lecturer He Serves</label>
           <select class="admin-input ta-lec-select" style="width:100%;">
             <option value="">Loading lecturers...</option>
@@ -258,14 +264,14 @@
 
         <div class="ta-lec-courses-box" style="margin-bottom:var(--space-sm);" hidden>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <label class="ta-step-label" style="margin:0;">3. Select Courses Taught by This Lecturer Only</label>
+            <label class="ta-step-label" style="margin:0;">${preselectedLecturer ? '2.' : '3.'} Select Courses Taught by ${preselectedLecturer ? esc(preselectedLecturer.full_name || 'This Lecturer') : 'This Lecturer'} Only</label>
             <button type="button" class="btn btn-sm btn-outline ta-select-all-courses">Select all</button>
           </div>
           <div class="ta-courses-checklist"></div>
         </div>
 
         <div class="ta-perms-box" style="margin-bottom:var(--space-sm);">
-          <label class="ta-step-label">4. What Admin Allows This TA to See &amp; Manage</label>
+          <label class="ta-step-label">${preselectedLecturer ? '3.' : '4.'} Permissions (What This TA Can &amp; Cannot Manage / See)</label>
           <div class="ta-perms" style="margin:6px 0 0;">
             ${TA_PERMS.map(p => `
               <label><input type="checkbox" class="ta-perm-cb" data-perm="${esc(p.key)}" ${p.def ? 'checked' : ''}> <span>${esc(p.label)}</span></label>
@@ -276,7 +282,7 @@
         <p class="ta-msg ta-prom-msg" role="status" hidden></p>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <button type="button" class="btn btn-primary ta-prom-submit" disabled>Promote to TA</button>
+          <button type="button" class="btn btn-primary ta-prom-submit" disabled>${preselectedStudent ? 'Save TA Permissions' : 'Promote to TA'}</button>
         </div>
       </div>
     `;
@@ -420,17 +426,26 @@
       } else {
         const clean = rawQ.replace(/[,()*%\\]/g, ' ').trim();
         if (clean.length < 2) { stuResults.hidden = true; return; }
-        const { data, error } = await client
-          .from('profiles')
-          .select('id, full_name, email, index_number, programme, academic_level, role')
-          .eq('role', 'student')
-          .or(`full_name.ilike.%${clean}%,email.ilike.%${clean}%,index_number.ilike.%${clean}%`)
-          .limit(10);
-        if (error) {
-          say('Could not search students: ' + error.message, true);
-          return;
+        if (isLecturerSelf) {
+          const { data, error } = await client.rpc('lecturer_search_ta_candidates', { p_query: clean });
+          if (error) {
+            say('Could not search students: ' + error.message, true);
+            return;
+          }
+          hits = data || [];
+        } else {
+          const { data, error } = await client
+            .from('profiles')
+            .select('id, full_name, email, index_number, programme, academic_level, role')
+            .eq('role', 'student')
+            .or(`full_name.ilike.%${clean}%,email.ilike.%${clean}%,index_number.ilike.%${clean}%`)
+            .limit(10);
+          if (error) {
+            say('Could not search students: ' + error.message, true);
+            return;
+          }
+          hits = data || [];
         }
-        hits = data || [];
       }
       stuResults.innerHTML = hits.length
         ? hits.map((s, idx) => `
@@ -453,21 +468,34 @@
       if (stu) pickStudent(stu);
     });
 
-    // Load lecturers
-    try {
-      lecturers = await fetchLecturersWithCourses(client);
-      if (!lecturers.length) {
-        lecSelect.innerHTML = '<option value="">No active lecturers available yet</option>';
-      } else {
-        lecSelect.innerHTML = '<option value="">-- Choose the lecturer this TA serves --</option>' +
-          lecturers.map(l => {
-            const label = `${l.title ? l.title + ' ' : ''}${l.full_name}${l.staff_id ? ' (' + l.staff_id + ')' : ''} — ${l.courses.length} course${l.courses.length === 1 ? '' : 's'}`;
-            return `<option value="${esc(l.user_id)}">${esc(label)}</option>`;
-          }).join('');
+    // Load lecturers (or lock to the preselected lecturer)
+    if (preselectedLecturer) {
+      lecturers = [{
+        user_id: String(preselectedLecturer.user_id),
+        full_name: preselectedLecturer.full_name || 'Lecturer',
+        staff_id: preselectedLecturer.staff_id || '',
+        title: preselectedLecturer.title || '',
+        courses: Array.isArray(preselectedLecturer.courses) ? preselectedLecturer.courses : []
+      }];
+      lecSelect.innerHTML = `<option value="${esc(preselectedLecturer.user_id)}">${esc(preselectedLecturer.full_name || 'Lecturer')}</option>`;
+      lecSelect.value = String(preselectedLecturer.user_id);
+      renderLecturerCourses();
+    } else {
+      try {
+        lecturers = await fetchLecturersWithCourses(client);
+        if (!lecturers.length) {
+          lecSelect.innerHTML = '<option value="">No active lecturers available yet</option>';
+        } else {
+          lecSelect.innerHTML = '<option value="">-- Choose the lecturer this TA serves --</option>' +
+            lecturers.map(l => {
+              const label = `${l.title ? l.title + ' ' : ''}${l.full_name}${l.staff_id ? ' (' + l.staff_id + ')' : ''} — ${l.courses.length} course${l.courses.length === 1 ? '' : 's'}`;
+              return `<option value="${esc(l.user_id)}">${esc(label)}</option>`;
+            }).join('');
+        }
+      } catch (err) {
+        lecSelect.innerHTML = '<option value="">Could not load lecturers</option>';
+        say('Could not load lecturers: ' + (err.message || ''), true);
       }
-    } catch (err) {
-      lecSelect.innerHTML = '<option value="">Could not load lecturers</option>';
-      say('Could not load lecturers: ' + (err.message || ''), true);
     }
 
     lecSelect.addEventListener('change', () => {
@@ -521,17 +549,25 @@
     }
   };
 
-  // ── 3. Quick modal when clicking "TA" on a single student row (Admin view) ─
-  window.openAdminPromoteStudentToTaModal = async (student, { onSaved } = {}) => {
-    if (!student) return;
+  // ── 3. Modal to Add/Edit TA under a specific Lecturer (for Manage Admins & Lecturer Dashboard) ─
+  window.openAdminPromoteStudentToTaModal = async (student, { preselectedLecturer = null, isLecturerSelf = false, onSaved } = {}) => {
+    if (!student && !preselectedLecturer) return;
+    const lecLabel = preselectedLecturer ? (preselectedLecturer.full_name || 'Lecturer') : '';
+    const titleText = student
+      ? `Edit TA Permissions: ${nameOf(student)}`
+      : (lecLabel ? `Add TA under ${lecLabel}` : 'Promote Student to TA');
+    const subText = lecLabel
+      ? `Search a student and configure which courses taught by ${lecLabel} they can access and what they are allowed to do.`
+      : 'Select the lecturer this student serves, their courses, and allowed permissions.';
+
     const overlay = document.createElement('div');
     overlay.className = 'results-modal-overlay active';
     overlay.innerHTML = `
-      <div class="results-modal ta-mgr" role="dialog" aria-modal="true" aria-labelledby="taPromModalTitle" style="max-width:620px;width:95%;">
+      <div class="results-modal ta-mgr" role="dialog" aria-modal="true" aria-labelledby="taPromModalTitle" style="max-width:620px;width:95%;max-height:90vh;overflow-y:auto;">
         <div class="results-modal-header">
           <div>
-            <div class="results-modal-title" id="taPromModalTitle">Promote Student to TA</div>
-            <div class="ta-sub">Select the lecturer this student serves, their courses, and allowed permissions.</div>
+            <div class="results-modal-title" id="taPromModalTitle">${esc(titleText)}</div>
+            <div class="ta-sub">${esc(subText)}</div>
           </div>
           <button type="button" class="modal-close-btn" data-close aria-label="Close">&times;</button>
         </div>
@@ -544,7 +580,9 @@
     overlay.addEventListener('click', e => { if (e.target === overlay || e.target.closest('[data-close]')) close(); });
 
     await window.mountPromoteStudentToTa(overlay.querySelector('.ta-promote-modal-slot'), {
-      preselectedStudent: student,
+      preselectedStudent: student || null,
+      preselectedLecturer,
+      isLecturerSelf,
       onSaved: async () => {
         if (typeof onSaved === 'function') await onSaved();
       }

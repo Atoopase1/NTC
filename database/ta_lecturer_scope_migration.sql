@@ -19,6 +19,25 @@
 
 BEGIN;
 
+-- ── 0. Ensure dependent columns exist (safe if older migrations ran out of order) ─
+
+ALTER TABLE public.subjects
+  ADD COLUMN IF NOT EXISTS course_code text;
+
+ALTER TABLE public.attendance_sessions
+  ADD COLUMN IF NOT EXISTS subject_id uuid REFERENCES public.subjects(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS lecturer_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS class_name text DEFAULT 'Class A',
+  ADD COLUMN IF NOT EXISTS week text DEFAULT 'Week 1';
+
+ALTER TABLE public.lessons
+  ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'Lesson Materials',
+  ADD COLUMN IF NOT EXISTS source_type text NOT NULL DEFAULT 'file',
+  ADD COLUMN IF NOT EXISTS drive_url text,
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'published',
+  ADD COLUMN IF NOT EXISTS created_by uuid REFERENCES auth.users(id);
+
 -- ── 1. Extend course_assistants ───────────────────────────────────────────────
 
 ALTER TABLE public.course_assistants
@@ -176,10 +195,45 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   WHERE (
     public.is_super_admin()
     OR public.is_active_admin()
-    OR public.lecturer_has_course(ca.subject_id, NULL)
+    OR (
+      public.is_active_lecturer()
+      AND public.lecturer_has_course(ca.subject_id, NULL)
+      AND (ca.lecturer_id IS NULL OR ca.lecturer_id = auth.uid())
+    )
   )
-  AND (p_lecturer_id IS NULL OR ca.lecturer_id = p_lecturer_id)
+  AND (
+    p_lecturer_id IS NULL
+    OR ca.lecturer_id = p_lecturer_id
+    OR (public.is_active_lecturer() AND p_lecturer_id = auth.uid() AND ca.lecturer_id IS NULL AND public.lecturer_has_course(ca.subject_id, NULL))
+  )
   ORDER BY p.full_name, s.name;
+$$;
+
+DROP FUNCTION IF EXISTS public.lecturer_search_ta_candidates(text);
+CREATE OR REPLACE FUNCTION public.lecturer_search_ta_candidates(p_query text)
+RETURNS TABLE (
+  id uuid,
+  full_name text,
+  email text,
+  index_number text,
+  programme text,
+  academic_level text
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT p.id, p.full_name, p.email, p.index_number, p.programme, p.academic_level
+  FROM public.profiles p
+  WHERE public.is_active_lecturer()
+    AND COALESCE(p.role, 'student') = 'student'
+    AND (p.blocked_until IS NULL OR p.blocked_until <= now())
+    AND p.id <> auth.uid()
+    AND length(trim(COALESCE(p_query, ''))) >= 2
+    AND (
+      p.full_name ILIKE '%' || trim(p_query) || '%'
+      OR p.email ILIKE '%' || trim(p_query) || '%'
+      OR COALESCE(p.index_number, '') ILIKE '%' || trim(p_query) || '%'
+    )
+  ORDER BY p.full_name
+  LIMIT 10;
 $$;
 
 
@@ -242,9 +296,14 @@ BEGIN
     END IF;
   END IF;
 
-  -- Lecturers promoting directly without admin UI still require student in course
-  IF NOT v_is_admin AND NOT public.student_in_course(p_student_id, p_subject_id) THEN
-    RAISE EXCEPTION 'A TA must be a student enrolled in this course';
+  IF NOT v_is_admin AND EXISTS (
+    SELECT 1 FROM public.course_assistants existing_ca
+    WHERE existing_ca.student_id = p_student_id
+      AND existing_ca.subject_id = p_subject_id
+      AND existing_ca.lecturer_id IS NOT NULL
+      AND existing_ca.lecturer_id <> auth.uid()
+  ) THEN
+    RAISE EXCEPTION 'This student already assists a different lecturer for this course';
   END IF;
 
   IF NOT (v_view_stu OR v_att OR v_view_res OR v_edit OR v_mat) THEN
@@ -630,12 +689,14 @@ $$;
 
 REVOKE ALL ON FUNCTION public.admin_list_lecturers_and_courses() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.admin_list_course_assistants(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.lecturer_search_ta_candidates(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ta_course_assessments(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ta_assessment_scores(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ta_save_assessment_score(uuid, uuid, numeric) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION public.admin_list_lecturers_and_courses() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_list_course_assistants(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.lecturer_search_ta_candidates(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ta_course_assessments(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ta_assessment_scores(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ta_save_assessment_score(uuid, uuid, numeric) TO authenticated;

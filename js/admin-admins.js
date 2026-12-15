@@ -63,6 +63,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let allLecturers = [];
   let allSubjects = [];
+  let taUsers = [];
+  let allTaGrants = [];
+  let taPromoteMounted = false;
 
   function escHtml(s) {
     return String(s == null ? '' : s)
@@ -558,6 +561,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
+  // Helper: extract distinct active courses for a lecturer (used by TA modal)
+  function lecturerTaPayload(lec) {
+    const byCourse = new Map();
+    (lec.assignments || []).filter(a => a.is_active !== false && a.subject_id).forEach(a => {
+      const cId = String(a.subject_id);
+      const existing = byCourse.get(cId) || {
+        id: cId,
+        name: a.subjects ? a.subjects.name : 'Course',
+        code: a.subjects ? (a.subjects.course_code || '') : '',
+        terms: []
+      };
+      const term = [a.programme, a.academic_level].filter(Boolean).join(' · ');
+      if (term && !existing.terms.includes(term)) existing.terms.push(term);
+      byCourse.set(cId, existing);
+    });
+    return {
+      user_id: lec.user_id,
+      full_name: (lec.title ? lec.title + ' ' : '') + lec.full_name,
+      staff_id: lec.staff_id || '',
+      title: lec.title || '',
+      courses: [...byCourse.values()]
+    };
+  }
+
   function renderLecturersTable(list) {
     const container = document.getElementById('lecturersDirectory');
     const empty = document.getElementById('lecturersEmpty');
@@ -606,6 +633,33 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? '<span class="lecturer-status-badge active">Active</span>'
         : '<span class="lecturer-status-badge suspended">Suspended</span>';
       const metaParts = [lec.email, lec.phone, lec.department].filter(Boolean).map(escHtml).join(' &bull; ');
+      const assignedIdsSet = new Set(assignments.map(a => String(a.subject_id)));
+      const lecTaRows = (allTaGrants || []).filter(g =>
+        (g.lecturer_id && String(g.lecturer_id) === String(lec.user_id)) ||
+        (!g.lecturer_id && assignedIdsSet.has(String(g.subject_id)))
+      );
+      const lecTaHtml = lecTaRows.length === 0
+        ? '<div style="font-size:12px;color:var(--text-light);">No TAs assigned under this lecturer yet.</div>'
+        : lecTaRows.map(g => {
+            const pChips = [
+              g.can_view_students !== false ? 'Students' : '',
+              g.can_take_attendance ? 'Attendance' : '',
+              g.can_edit_results ? 'Edit Results' : (g.can_view_results !== false ? 'View Results' : ''),
+              g.can_post_materials ? 'Materials' : ''
+            ].filter(Boolean).map(c => `<span class="ta-chip">${escHtml(c)}</span>`).join('');
+            return `
+              <div class="ta-row" style="padding:7px 0;">
+                <div class="ta-who">
+                  <strong>${escHtml(g.full_name || g.email || 'Student')}</strong>
+                  <span>${escHtml([g.subject_name || 'Course', g.index_number || g.email].filter(Boolean).join(' · '))}</span>
+                  <div class="ta-chips">${pChips}</div>
+                </div>
+                <div class="ta-actions">
+                  <button type="button" class="btn btn-sm btn-outline btn-edit-lec-ta" data-lecturer-id="${escHtml(lec.user_id)}" data-student-id="${escHtml(g.student_id)}">Edit</button>
+                  <button type="button" class="btn btn-sm btn-outline ta-danger btn-remove-lec-ta" data-student-id="${escHtml(g.student_id)}" data-subject-id="${escHtml(g.subject_id)}">Remove</button>
+                </div>
+              </div>`;
+          }).join('');
 
       return `
         <article class="lecturer-card">
@@ -623,6 +677,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
             <div class="lecturer-card-actions">
               <button type="button" class="btn btn-sm btn-primary btn-assign-for-lec" data-user-id="${escHtml(lec.user_id)}">+ Course</button>
+              <button type="button" class="btn btn-sm btn-outline btn-add-ta-for-lec" data-user-id="${escHtml(lec.user_id)}">+ Add TA</button>
               <button type="button" class="btn btn-sm btn-outline btn-edit-lec" data-user-id="${escHtml(lec.user_id)}">Edit</button>
               <button type="button" class="btn btn-sm btn-outline btn-toggle-lec" data-user-id="${escHtml(lec.user_id)}" data-active="${lec.is_active ? '1' : '0'}" style="border-color:${lec.is_active ? 'var(--danger)' : 'var(--logo-green)'}; color:${lec.is_active ? 'var(--maroon-text)' : 'var(--logo-green-text)'};">
                 ${lec.is_active ? 'Suspend' : 'Reactivate'}
@@ -634,6 +689,12 @@ document.addEventListener('DOMContentLoaded', async () => {
               <span class="lecturer-courses-label">Assigned Courses (${assignments.length})</span>
             </div>
             ${coursesHtml}
+            <div class="lecturer-tas-block">
+              <div class="lecturer-tas-head">
+                <span class="lecturer-tas-title">Teaching Assistants (${lecTaRows.length})</span>
+              </div>
+              ${lecTaHtml}
+            </div>
           </div>
         </article>
       `;
@@ -641,6 +702,42 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     container.querySelectorAll('.btn-assign-for-lec').forEach(b => {
       b.onclick = () => openAssignModal(b.dataset.userId, null);
+    });
+    container.querySelectorAll('.btn-add-ta-for-lec').forEach(b => {
+      b.onclick = () => {
+        const lec = allLecturers.find(l => String(l.user_id) === String(b.dataset.userId));
+        if (!lec || !window.openAdminPromoteStudentToTaModal) return;
+        window.openAdminPromoteStudentToTaModal(null, {
+          preselectedLecturer: lecturerTaPayload(lec),
+          onSaved: async () => { await loadTeachingAssistants(); }
+        });
+      };
+    });
+    container.querySelectorAll('.btn-edit-lec-ta').forEach(b => {
+      b.onclick = () => {
+        const lec = allLecturers.find(l => String(l.user_id) === String(b.dataset.lecturerId));
+        const stu = taUsers.find(u => String(u.id) === String(b.dataset.studentId));
+        if (!lec || !stu || !window.openAdminPromoteStudentToTaModal) return;
+        window.openAdminPromoteStudentToTaModal(stu, {
+          preselectedLecturer: lecturerTaPayload(lec),
+          onSaved: async () => { await loadTeachingAssistants(); }
+        });
+      };
+    });
+    container.querySelectorAll('.btn-remove-lec-ta').forEach(b => {
+      b.onclick = async () => {
+        if (!confirm('Remove TA access for this course?')) return;
+        b.disabled = true;
+        const { error } = await window.getSupabaseClient()
+          .rpc('remove_course_assistant', { p_student_id: b.dataset.studentId, p_subject_id: b.dataset.subjectId });
+        if (error) {
+          window.showToast?.(error.message, 'error');
+          b.disabled = false;
+          return;
+        }
+        window.showToast?.('TA course access removed.', 'success');
+        await loadTeachingAssistants();
+      };
     });
     container.querySelectorAll('.btn-edit-assign').forEach(b => {
       b.onclick = () => openAssignModal(b.dataset.lecturerId, b.dataset.assignId);
@@ -820,8 +917,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // ─── Teaching Assistants list & Student → TA promotion ───────────────────
-  let taUsers = [];
-  let taPromoteMounted = false;
 
   async function loadTeachingAssistants() {
     const promoteSlot = document.getElementById('adminPromoteTaSlot');
@@ -847,6 +942,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       } catch { /* fallback below */ }
 
       if (enrichedRows !== null) {
+        allTaGrants = enrichedRows;
         const byUser = new Map();
         enrichedRows.forEach(r => {
           taGrantsByUser[r.student_id] = taGrantsByUser[r.student_id] || [];
@@ -885,6 +981,21 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (pErr) throw pErr;
           taUsers = people || [];
         }
+        const peopleMap = new Map(taUsers.map(p => [p.id, p]));
+        allTaGrants = (grants || []).map(g => {
+          const stu = peopleMap.get(g.student_id) || {};
+          return {
+            ...g,
+            full_name: stu.full_name,
+            email: stu.email,
+            index_number: stu.index_number,
+            subject_name: g.subjects ? g.subjects.name : 'Course'
+          };
+        });
+      }
+
+      if (allLecturers && allLecturers.length) {
+        renderLecturersTable(allLecturers);
       }
 
       if (!taUsers.length) {

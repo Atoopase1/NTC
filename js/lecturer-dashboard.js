@@ -51,13 +51,15 @@
     const assignedSubjectIds = new Set((accessContext.assignedSubjectIds || []).map(String));
     const assignedSubjectNames = new Set((accessContext.assignedSubjectNames || []).map(n => String(n).trim().toLowerCase()));
 
-    const [enrollRes, studentsRes, sessRes, submsRes, assessRes] = await Promise.all([
+    const [enrollRes, studentsRes, sessRes, submsRes, assessRes, myTaRes] = await Promise.all([
       window.supaDB.getStudentCourseEnrollments(),
       window.supaDB.getAllStudents(),
       window.supaAttendance ? window.supaAttendance.getAttendanceSessions() : Promise.resolve({ data: [] }),
       window.supaAttendance ? window.supaAttendance.getAllAttendanceSubmissions() : Promise.resolve({ data: [] }),
-      window.supaDB.getCourseAssessments()
+      window.supaDB.getCourseAssessments(),
+      window.getSupabaseClient().rpc('admin_list_course_assistants', { p_lecturer_id: accessContext.user.id }).catch(() => ({ data: [] }))
     ]);
+    let myTaGrants = (myTaRes && !myTaRes.error && Array.isArray(myTaRes.data)) ? myTaRes.data : [];
 
     const enrollments = (enrollRes.data || []).filter(e => assignedSubjectIds.has(String(e.subject_id)));
     const students = (studentsRes.data || []);
@@ -326,8 +328,108 @@
               </table>`}
             </div>
           </div>
+
+          <!-- My Teaching Assistants -->
+          <div class="widget dash-card" style="grid-column:1 / -1;">
+            <div class="widget-header">
+              <h3 class="widget-title">My Teaching Assistants (${myTaGrants.length})</h3>
+              <button type="button" class="btn btn-sm btn-primary" id="lecAddTaBtn">+ Add TA</button>
+            </div>
+            <div class="widget-body" id="lecTaListBody">
+              ${myTaGrants.length === 0
+                ? '<p style="color:var(--text-light);font-size:13px;">You have not assigned any Teaching Assistants yet. Click <strong>+ Add TA</strong> to search a student, choose your course(s), and allow specific permissions.</p>'
+                : myTaGrants.map(g => {
+                    const pChips = [
+                      g.can_view_students !== false ? 'Students' : '',
+                      g.can_take_attendance ? 'Attendance' : '',
+                      g.can_edit_results ? 'Edit Results' : (g.can_view_results !== false ? 'View Results' : ''),
+                      g.can_post_materials ? 'Materials' : ''
+                    ].filter(Boolean).map(c => `<span class="ta-chip">${esc(c)}</span>`).join('');
+                    return `
+                      <div class="ta-row" style="padding:10px 0;">
+                        <div class="ta-who">
+                          <strong>${esc(g.full_name || g.email || 'Student')}</strong>
+                          <span>${esc([g.subject_name || 'Course', g.index_number || g.email].filter(Boolean).join(' · '))}</span>
+                          <div class="ta-chips">${pChips}</div>
+                        </div>
+                        <div class="ta-actions">
+                          <button type="button" class="btn btn-sm btn-outline lec-edit-ta-btn" data-student-id="${esc(g.student_id)}">Edit Permissions</button>
+                          <button type="button" class="btn btn-sm btn-outline ta-danger lec-remove-ta-btn" data-student-id="${esc(g.student_id)}" data-subject-id="${esc(g.subject_id)}">Remove</button>
+                        </div>
+                      </div>`;
+                  }).join('')}
+            </div>
+          </div>
         </div>
       `;
+
+      const lecCourseOptionsMap = new Map();
+      assignments.forEach(a => {
+        if (!a.subject_id) return;
+        const cId = String(a.subject_id);
+        const item = lecCourseOptionsMap.get(cId) || {
+          id: cId,
+          name: a.subjects ? a.subjects.name : 'Course',
+          code: a.subjects ? (a.subjects.course_code || '') : '',
+          terms: []
+        };
+        const term = [a.programme, a.academic_level].filter(Boolean).join(' · ');
+        if (term && !item.terms.includes(term)) item.terms.push(term);
+        lecCourseOptionsMap.set(cId, item);
+      });
+      const selfLecturerPayload = {
+        user_id: accessContext.user.id,
+        full_name: lecName,
+        staff_id: staffId,
+        title: (accessContext.lecturerProfile && accessContext.lecturerProfile.title) || '',
+        courses: [...lecCourseOptionsMap.values()]
+      };
+      const reloadMyTas = async () => {
+        const res = await window.getSupabaseClient().rpc('admin_list_course_assistants', { p_lecturer_id: accessContext.user.id });
+        if (!res.error && Array.isArray(res.data)) myTaGrants = res.data;
+        render();
+      };
+      document.getElementById('lecAddTaBtn')?.addEventListener('click', () => {
+        if (!window.openAdminPromoteStudentToTaModal) return;
+        window.openAdminPromoteStudentToTaModal(null, {
+          preselectedLecturer: selfLecturerPayload,
+          isLecturerSelf: true,
+          onSaved: reloadMyTas
+        });
+      });
+      document.querySelectorAll('.lec-edit-ta-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const g = myTaGrants.find(x => String(x.student_id) === String(btn.dataset.studentId));
+          if (!g || !window.openAdminPromoteStudentToTaModal) return;
+          window.openAdminPromoteStudentToTaModal({
+            id: g.student_id,
+            full_name: g.full_name,
+            email: g.email,
+            index_number: g.index_number
+          }, {
+            preselectedLecturer: selfLecturerPayload,
+            isLecturerSelf: true,
+            onSaved: reloadMyTas
+          });
+        });
+      });
+      document.querySelectorAll('.lec-remove-ta-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Remove TA access for this course?')) return;
+          btn.disabled = true;
+          const { error } = await window.getSupabaseClient().rpc('remove_course_assistant', {
+            p_student_id: btn.dataset.studentId,
+            p_subject_id: btn.dataset.subjectId
+          });
+          if (error) {
+            window.showToast?.(error.message, 'error');
+            btn.disabled = false;
+            return;
+          }
+          window.showToast?.('TA access removed.', 'success');
+          await reloadMyTas();
+        });
+      });
 
       document.getElementById('lecFilterCourse').onchange = (e) => { filterState.courseId = e.target.value; render(); };
       document.getElementById('lecFilterYear').onchange = (e) => { filterState.year = e.target.value; render(); };
