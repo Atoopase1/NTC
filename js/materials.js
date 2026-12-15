@@ -53,8 +53,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     image: document.getElementById('modalImage'),
     pdf: document.getElementById('modalPdf'),
     text: document.getElementById('modalText'),
-    video: document.getElementById('modalVideo')
+    video: document.getElementById('modalVideo'),
+    mediaDetail: document.getElementById('modalMediaDetail')
   };
+
+  function closeMediaDetailModal() {
+    const modal = modals.mediaDetail;
+    if (!modal) return;
+    modal.classList.remove('active');
+    document.body.classList.remove('iv-modal-open');
+    if (window._destroyMdvPanzoom) window._destroyMdvPanzoom();
+    const stage = document.getElementById('mdvMediaStage');
+    if (stage) stage.innerHTML = '';
+    const zoomBar = document.getElementById('mdvZoomToolbar');
+    if (zoomBar) zoomBar.style.display = 'none';
+  }
   
   // Close buttons
   document.querySelectorAll('.close-modal').forEach(btn => {
@@ -62,6 +75,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       const modal = btn.closest('.viewer-modal');
       if (modal && modal.id === 'modalPdf' && window.PrepTrackReader) {
         window.PrepTrackReader.close();
+        return;
+      }
+      if (modal && modal.id === 'modalMediaDetail') {
+        closeMediaDetailModal();
         return;
       }
       if (modal) modal.classList.remove('active');
@@ -89,6 +106,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (activeModal) {
         if (activeModal.id === 'modalPdf' && window.PrepTrackReader) {
           window.PrepTrackReader.close();
+          return;
+        }
+        if (activeModal.id === 'modalMediaDetail') {
+          closeMediaDetailModal();
           return;
         }
         activeModal.classList.remove('active');
@@ -315,6 +336,24 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function getYouTubeEmbedUrl(videoId) {
     return `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1`;
+  }
+
+  function classifyMaterialType(item) {
+    if (!item) return { type: 'text', isDriveDoc: false };
+    const isDriveDoc = item.source_type === 'google_drive' ||
+      !!(item.drive_url && /drive\.google\.com|docs\.google\.com/i.test(item.drive_url)) ||
+      !!(item.media_url && /drive\.google\.com|docs\.google\.com/i.test(item.media_url));
+    let type = (item.media_type || 'text').toLowerCase();
+    if (isDriveDoc) {
+      type = 'pdf';
+    } else if (type === 'text' && item.media_url) {
+      if (item.media_url.match(/\.(jpeg|jpg|gif|png|webp|svg|bmp)(\?.*)?$/i)) {
+        type = 'image';
+      } else if (item.media_url.match(/\.pdf(\?.*)?$/i)) {
+        type = 'pdf';
+      }
+    }
+    return { type, isDriveDoc };
   }
 
   function renderPostDescriptionHtml(item, isArticle = false) {
@@ -713,6 +752,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   window.toggleDocCaption = (postId) => {
+    const item = (window._materialItemMap && window._materialItemMap[postId]) || allMaterials.find(m => String(m.id) === String(postId));
+    const hasMedia = item && (item.media_url || item.drive_url || classifyMaterialType(item).type !== 'text');
+    if (window.innerWidth >= 768 && hasMedia && document.getElementById('modalMediaDetail')) {
+      window.openMediaDetailModal(postId);
+      return;
+    }
     const captionEl = document.getElementById(`caption-${postId}`);
     const btn = document.getElementById(`readmore-${postId}`);
     if (!captionEl) return;
@@ -1013,6 +1058,34 @@ document.addEventListener('DOMContentLoaded', async () => {
   const viewerImgEl    = document.getElementById('viewerImg');
   let isClampingPan = false;
 
+  function clampPanzoomToStage(pz, imgEl, stageEl, scale) {
+    if (!pz || !stageEl || !imgEl || isClampingPan) return;
+    if (scale <= 1.03) {
+      const pan = pz.getPan();
+      if (Math.abs(pan.x) > 1 || Math.abs(pan.y) > 1) {
+        isClampingPan = true;
+        pz.pan(0, 0, { animate: false, force: true });
+        isClampingPan = false;
+      }
+      return;
+    }
+    const imgW = imgEl.offsetWidth || 0;
+    const imgH = imgEl.offsetHeight || 0;
+    const stageW = stageEl.clientWidth || 0;
+    const stageH = stageEl.clientHeight || 0;
+    if (!imgW || !imgH || !stageW || !stageH) return;
+    const maxX = Math.max(0, (imgW * scale - stageW) / (2 * scale));
+    const maxY = Math.max(0, (imgH * scale - stageH) / (2 * scale));
+    const pan = pz.getPan();
+    const clampedX = Math.max(-maxX, Math.min(maxX, pan.x));
+    const clampedY = Math.max(-maxY, Math.min(maxY, pan.y));
+    if (Math.abs(clampedX - pan.x) > 1 || Math.abs(clampedY - pan.y) > 1) {
+      isClampingPan = true;
+      pz.pan(clampedX, clampedY, { animate: false, force: true });
+      isClampingPan = false;
+    }
+  }
+
   function setZoomUI(scale) {
     const s = Math.max(1, Number(scale) || 1);
     const pct = Math.round(s * 100);
@@ -1025,31 +1098,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function clampZoomedPan(scale) {
-    if (!panzoomInstance || !ivPanzoomStage || !viewerImgEl || isClampingPan) return;
-    if (scale <= 1.03) {
-      const pan = panzoomInstance.getPan();
-      if (Math.abs(pan.x) > 1 || Math.abs(pan.y) > 1) {
-        isClampingPan = true;
-        panzoomInstance.pan(0, 0, { animate: false, force: true });
-        isClampingPan = false;
-      }
-      return;
-    }
-    const imgW = viewerImgEl.offsetWidth || 0;
-    const imgH = viewerImgEl.offsetHeight || 0;
-    const stageW = ivPanzoomStage.clientWidth || 0;
-    const stageH = ivPanzoomStage.clientHeight || 0;
-    if (!imgW || !imgH || !stageW || !stageH) return;
-    const maxX = Math.max(0, (imgW * scale - stageW) / (2 * scale));
-    const maxY = Math.max(0, (imgH * scale - stageH) / (2 * scale));
-    const pan = panzoomInstance.getPan();
-    const clampedX = Math.max(-maxX, Math.min(maxX, pan.x));
-    const clampedY = Math.max(-maxY, Math.min(maxY, pan.y));
-    if (Math.abs(clampedX - pan.x) > 1 || Math.abs(clampedY - pan.y) > 1) {
-      isClampingPan = true;
-      panzoomInstance.pan(clampedX, clampedY, { animate: false, force: true });
-      isClampingPan = false;
-    }
+    clampPanzoomToStage(panzoomInstance, viewerImgEl, ivPanzoomStage, scale);
   }
 
   if (ivZoomInBtn) {
@@ -1172,10 +1221,223 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (trFontDecrease) trFontDecrease.disabled = ivFontSize <= IV_FONT_MIN;
     if (trFontIncrease) trFontIncrease.disabled = ivFontSize >= IV_FONT_MAX;
 
+    const mdvSizeLabel = document.getElementById('mdvFontSizeLabel');
+    if (mdvSizeLabel) mdvSizeLabel.textContent = ivFontSize + 'px';
+
     syncPostDescFontButtons();
     localStorage.setItem(IV_FONT_KEY, ivFontSize);
     setTimeout(checkCaptions, 20);
   }
+
+  // ── Desktop Split-View Media + Scrollable Description Modal ─────
+  let mdvPanzoom = null;
+  window._destroyMdvPanzoom = () => {
+    if (mdvPanzoom) {
+      mdvPanzoom.destroy();
+      mdvPanzoom = null;
+    }
+  };
+
+  function setMdvZoomUI(scale) {
+    const s = Math.max(1, Number(scale) || 1);
+    const resetBtn = document.getElementById('mdvZoomResetBtn');
+    const outBtn = document.getElementById('mdvZoomOutBtn');
+    const inBtn = document.getElementById('mdvZoomInBtn');
+    if (resetBtn) resetBtn.textContent = `${Math.round(s * 100)}%`;
+    if (outBtn) outBtn.disabled = s <= 1.03;
+    if (inBtn) inBtn.disabled = s >= 4.95;
+  }
+
+  document.getElementById('mdvCloseBtn')?.addEventListener('click', closeMediaDetailModal);
+  document.getElementById('mdvBackdrop')?.addEventListener('click', closeMediaDetailModal);
+  document.getElementById('mdvFontDecBtn')?.addEventListener('click', () => window.adjustPostDescFont(-2));
+  document.getElementById('mdvFontIncBtn')?.addEventListener('click', () => window.adjustPostDescFont(2));
+  document.getElementById('mdvZoomInBtn')?.addEventListener('click', () => {
+    if (!mdvPanzoom) return;
+    mdvPanzoom.zoom(Math.min(5, (mdvPanzoom.getScale() || 1) + 0.5), { animate: true });
+  });
+  document.getElementById('mdvZoomOutBtn')?.addEventListener('click', () => {
+    if (!mdvPanzoom) return;
+    const next = (mdvPanzoom.getScale() || 1) - 0.5;
+    if (next <= 1.05) mdvPanzoom.reset({ animate: true });
+    else mdvPanzoom.zoom(next, { animate: true });
+  });
+  document.getElementById('mdvZoomResetBtn')?.addEventListener('click', () => {
+    if (mdvPanzoom) mdvPanzoom.reset({ animate: true });
+  });
+
+  window.openMediaDetailModal = async (postId) => {
+    const item = (window._materialItemMap && window._materialItemMap[postId]) || allMaterials.find(m => String(m.id) === String(postId));
+    const modal = modals.mediaDetail;
+    const stage = document.getElementById('mdvMediaStage');
+    const zoomBar = document.getElementById('mdvZoomToolbar');
+    if (!item || !modal || !stage) return;
+
+    pauseAllFeedVideos();
+    window._destroyMdvPanzoom();
+    stage.innerHTML = '';
+    if (zoomBar) zoomBar.style.display = 'none';
+
+    const { type, isDriveDoc } = classifyMaterialType(item);
+    const title = item.title || item.subtopic || 'Resource';
+    const desc = (item.content || item.description || '').trim();
+    const itemCategory = item.category || defaultCategory;
+
+    const titleEl = document.getElementById('mdvTitle');
+    const badgesEl = document.getElementById('mdvMetaBadges');
+    const descBody = document.getElementById('mdvDescBody');
+    const descScroll = document.getElementById('mdvDescScroll');
+    const openFullBtn = document.getElementById('mdvOpenFullBtn');
+    const downloadBtn = document.getElementById('mdvDownloadBtn');
+
+    if (titleEl) titleEl.textContent = title;
+    if (descBody) descBody.textContent = desc || 'No description provided.';
+    if (descScroll) descScroll.scrollTop = 0;
+
+    const badges = [];
+    if (item.subject) badges.push(`<span class="mat-meta-item">${escapeHtml(item.subject)}</span>`);
+    if (itemCategory) badges.push(`<span class="mat-category-pill">${escapeHtml(itemCategory)}</span>`);
+    if (item.year) badges.push(`<span class="mat-meta-item">${escapeHtml(item.year)}</span>`);
+    if (badgesEl) badgesEl.innerHTML = badges.join('');
+
+    if (openFullBtn) {
+      openFullBtn.style.display = 'none';
+      openFullBtn.onclick = null;
+    }
+    if (downloadBtn) {
+      if (item.media_url && !isDriveDoc) {
+        downloadBtn.style.display = 'inline-flex';
+        downloadBtn.onclick = () => window.downloadMedia(item.media_url, title);
+      } else {
+        downloadBtn.style.display = 'none';
+        downloadBtn.onclick = null;
+      }
+    }
+
+    if (type === 'image') {
+      const img = document.createElement('img');
+      img.src = item.media_url;
+      img.alt = title;
+      stage.appendChild(img);
+      if (zoomBar) zoomBar.style.display = 'inline-flex';
+      setMdvZoomUI(1);
+      if (window.Panzoom) {
+        mdvPanzoom = Panzoom(img, { minScale: 1, maxScale: 5, step: 0.4, disablePan: true, animate: true });
+        img.addEventListener('load', () => {
+          if (mdvPanzoom) {
+            mdvPanzoom.setOptions({ disablePan: true });
+            mdvPanzoom.reset({ animate: false });
+          }
+          setMdvZoomUI(1);
+        });
+        img.addEventListener('panzoomchange', (e) => {
+          const scale = (e.detail && e.detail.scale) || (mdvPanzoom ? mdvPanzoom.getScale() : 1);
+          const zoomed = scale > 1.03;
+          setMdvZoomUI(scale);
+          if (mdvPanzoom) {
+            mdvPanzoom.setOptions({ disablePan: !zoomed });
+            clampPanzoomToStage(mdvPanzoom, img, stage, scale);
+          }
+        });
+        img.addEventListener('panzoompan', (e) => {
+          const scale = (e.detail && e.detail.scale) || (mdvPanzoom ? mdvPanzoom.getScale() : 1);
+          clampPanzoomToStage(mdvPanzoom, img, stage, scale);
+        });
+        img.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          if (!mdvPanzoom) return;
+          if (mdvPanzoom.getScale() > 1.05) mdvPanzoom.reset({ animate: true });
+          else mdvPanzoom.zoomToPoint(2.5, { clientX: e.clientX, clientY: e.clientY }, { animate: true });
+        });
+        stage.onwheel = (e) => {
+          if (!mdvPanzoom) return;
+          e.preventDefault();
+          mdvPanzoom.zoomWithWheel(e);
+        };
+      }
+    } else if (type === 'video') {
+      stage.onwheel = null;
+      const ytId = getYouTubeId(item.media_url);
+      if (ytId) {
+        const iframe = document.createElement('iframe');
+        iframe.className = 'mdv-yt-frame';
+        iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(ytId)}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1`;
+        iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+        iframe.allowFullscreen = true;
+        iframe.title = title;
+        stage.appendChild(iframe);
+      } else if (isDirectVideo(item.media_url)) {
+        const vid = document.createElement('video');
+        vid.src = item.media_url;
+        vid.controls = true;
+        vid.autoplay = true;
+        vid.playsInline = true;
+        stage.appendChild(vid);
+      } else if (item.media_url) {
+        stage.innerHTML = `<div class="mdv-pdf-preview-wrap"><p>Preview not available inline.</p><a href="${escapeHtml(item.media_url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Video</a></div>`;
+      }
+      if (openFullBtn) {
+        openFullBtn.textContent = 'Expand Video';
+        openFullBtn.style.display = 'inline-flex';
+        openFullBtn.onclick = () => { closeMediaDetailModal(); openVideoModal(item); };
+      }
+    } else if (type === 'pdf' || type === 'document') {
+      stage.onwheel = null;
+      if (openFullBtn) {
+        openFullBtn.textContent = 'Open Full Reader';
+        openFullBtn.style.display = 'inline-flex';
+        openFullBtn.onclick = () => { closeMediaDetailModal(); window.openDocumentById(item.id); };
+      }
+      if (isDriveDoc) {
+        const docsUtil = window.PrepTrackDocs;
+        const rawUrl = item.drive_url || item.media_url || item.embed_url || '';
+        const parsed = docsUtil ? docsUtil.parseGoogleDriveUrl(rawUrl) : null;
+        const embedUrl = item.embed_url || (parsed && parsed.valid ? parsed.embedUrl : null);
+        if (embedUrl) {
+          const iframe = document.createElement('iframe');
+          iframe.src = embedUrl;
+          iframe.allow = 'autoplay; fullscreen';
+          iframe.allowFullscreen = true;
+          iframe.title = title;
+          stage.appendChild(iframe);
+        } else {
+          stage.innerHTML = `<div class="mdv-pdf-preview-wrap"><p>Google Drive preview unavailable.</p></div>`;
+        }
+      } else {
+        stage.innerHTML = `<div class="mdv-pdf-preview-wrap"><div class="spinner spinner-lg"></div><p>Loading PDF preview...</p></div>`;
+        if (window.pdfjsLib && item.media_url) {
+          try {
+            const pdf = await pdfjsLib.getDocument(item.media_url).promise;
+            if (!modal.classList.contains('active')) return;
+            const page = await pdf.getPage(1);
+            const vp = page.getViewport({ scale: 1.25 });
+            const canvas = document.createElement('canvas');
+            canvas.className = 'mdv-pdf-preview-canvas';
+            canvas.width = vp.width;
+            canvas.height = vp.height;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            if (!modal.classList.contains('active')) return;
+            stage.innerHTML = `<div class="mdv-pdf-preview-wrap"></div>`;
+            const wrap = stage.querySelector('.mdv-pdf-preview-wrap');
+            wrap.appendChild(canvas);
+            const badge = document.createElement('span');
+            badge.style.cssText = 'font-size:12px;color:rgba(255,255,255,0.75);';
+            badge.textContent = `Page 1 of ${pdf.numPages}`;
+            wrap.appendChild(badge);
+          } catch (e) {
+            stage.innerHTML = `<div class="mdv-pdf-preview-wrap"><p>Click "Open Full Reader" below to view this PDF.</p></div>`;
+          }
+        }
+      }
+    } else if (item.media_url) {
+      stage.onwheel = null;
+      stage.innerHTML = `<div class="mdv-pdf-preview-wrap"><a href="${escapeHtml(item.media_url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Attachment</a></div>`;
+    }
+
+    applyIvFontSize();
+    document.body.classList.add('iv-modal-open');
+    modal.classList.add('active');
+  };
 
   window.adjustPostDescFont = (delta) => {
     const next = Math.max(IV_FONT_MIN, Math.min(IV_FONT_MAX, ivFontSize + delta));
