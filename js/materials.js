@@ -576,9 +576,49 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   let feedVideoObserver = null;
+  let activeAutoplayCard = null;
+
+  function playFeedVideoCard(card) {
+    if (!card || !isVideoAutoplayOn()) return;
+    const kind = card.dataset.autoplayKind;
+    if (kind === 'direct') {
+      const vid = card.querySelector('video.feed-autoplay-video');
+      const overlay = card.querySelector('.feed-play-overlay');
+      if (vid) {
+        vid.loop = true;
+        if (!vid.dataset.loopBound) {
+          vid.dataset.loopBound = '1';
+          vid.addEventListener('ended', () => {
+            if (activeAutoplayCard === card && isVideoAutoplayOn()) {
+              vid.currentTime = 0;
+              vid.play().catch(() => {});
+            }
+          });
+        }
+        if (vid.paused) {
+          vid.play().then(() => {
+            if (overlay) overlay.style.display = 'none';
+          }).catch(() => {
+            if (overlay) overlay.style.display = 'flex';
+          });
+        } else if (overlay) {
+          overlay.style.display = 'none';
+        }
+      }
+    } else if (kind === 'youtube') {
+      const ytMount = card.querySelector('.feed-yt-mount');
+      const ytId = ytMount && ytMount.dataset.ytId;
+      if (ytMount && ytId && !ytMount.innerHTML) {
+        const safeId = encodeURIComponent(ytId);
+        ytMount.style.display = 'block';
+        ytMount.innerHTML = `<iframe src="https://www.youtube.com/embed/${safeId}?autoplay=1&mute=1&loop=1&playlist=${safeId}&playsinline=1&rel=0&modestbranding=1&enablejsapi=1" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen title="Video preview"></iframe>`;
+      }
+    }
+  }
 
   function pauseFeedVideoCard(card) {
     if (!card) return;
+    if (activeAutoplayCard === card) activeAutoplayCard = null;
     const vid = card.querySelector('video.feed-autoplay-video');
     if (vid) {
       try { vid.pause(); } catch (e) {}
@@ -603,44 +643,54 @@ document.addEventListener('DOMContentLoaded', async () => {
       feedVideoObserver.disconnect();
       feedVideoObserver = null;
     }
+    activeAutoplayCard = null;
     if (!isVideoAutoplayOn()) {
       pauseAllFeedVideos();
       return;
     }
 
-    const videoCards = document.querySelectorAll('.social-post[data-autoplay-kind="direct"], .social-post[data-autoplay-kind="youtube"]');
+    const videoCards = Array.from(document.querySelectorAll('.social-post[data-autoplay-kind="direct"], .social-post[data-autoplay-kind="youtube"]'));
     if (!videoCards.length || typeof IntersectionObserver !== 'function') return;
+
+    const visibleRatios = new Map();
 
     feedVideoObserver = new IntersectionObserver((entries) => {
       if (!isVideoAutoplayOn()) return;
       entries.forEach(entry => {
         const card = entry.target;
-        const kind = card.dataset.autoplayKind;
-        if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
-          pauseAllFeedVideos(card);
-          if (kind === 'direct') {
-            const vid = card.querySelector('video.feed-autoplay-video');
-            const overlay = card.querySelector('.feed-play-overlay');
-            if (vid) {
-              vid.play().then(() => {
-                if (overlay) overlay.style.display = 'none';
-              }).catch(() => {
-                if (overlay) overlay.style.display = 'flex';
-              });
-            }
-          } else if (kind === 'youtube') {
-            const ytMount = card.querySelector('.feed-yt-mount');
-            const ytId = ytMount && ytMount.dataset.ytId;
-            if (ytMount && ytId && !ytMount.innerHTML) {
-              ytMount.style.display = 'block';
-              ytMount.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(ytId)}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen title="Video preview"></iframe>`;
-            }
-          }
-        } else {
+        const ratio = entry.isIntersecting ? entry.intersectionRatio : 0;
+        visibleRatios.set(card, ratio);
+        if (ratio < 0.15) {
           pauseFeedVideoCard(card);
         }
       });
-    }, { threshold: [0.2, 0.55, 0.75] });
+
+      // Keep playing the current active video until scrolled past (< 0.2),
+      // unless another video becomes clearly dominant in the viewport.
+      const activeRatio = activeAutoplayCard ? (visibleRatios.get(activeAutoplayCard) || 0) : 0;
+      let bestCard = null;
+      let bestRatio = 0;
+      visibleRatios.forEach((r, c) => {
+        if (r > bestRatio) {
+          bestRatio = r;
+          bestCard = c;
+        }
+      });
+
+      if (activeAutoplayCard && activeRatio >= 0.2) {
+        if (bestCard && bestCard !== activeAutoplayCard && bestRatio >= 0.55 && bestRatio > activeRatio + 0.15) {
+          pauseAllFeedVideos(bestCard);
+          activeAutoplayCard = bestCard;
+          playFeedVideoCard(bestCard);
+        } else {
+          playFeedVideoCard(activeAutoplayCard);
+        }
+      } else if (bestCard && bestRatio >= 0.4) {
+        pauseAllFeedVideos(bestCard);
+        activeAutoplayCard = bestCard;
+        playFeedVideoCard(bestCard);
+      }
+    }, { threshold: [0, 0.15, 0.35, 0.5, 0.75] });
 
     videoCards.forEach(card => feedVideoObserver.observe(card));
   }
