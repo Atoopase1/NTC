@@ -65,7 +65,7 @@
     const studentId = student.id || student.user_id;
     const accessContext = options.accessContext || {};
     const isOwnProfile = Boolean(options.isOwnProfile);
-    const restrictToLecturerCourses = Boolean(accessContext.isLecturer && !accessContext.isSuperAdmin && !isOwnProfile);
+    const restrictToLecturerCourses = Boolean((accessContext.isLecturer || accessContext.isTA) && !accessContext.isSuperAdmin && !isOwnProfile);
 
     const allowedSubjectIds = new Set((accessContext.assignedSubjectIds || []).map(String));
     const allowedSubjectNames = new Set((accessContext.assignedSubjectNames || []).map(n => String(n).trim().toLowerCase()));

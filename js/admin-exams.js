@@ -9,7 +9,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const quickAdmin = (localStorage.getItem('preptrack_is_admin') || localStorage.getItem('ntc_is_admin')) === 'true';
   const quickRole = localStorage.getItem('preptrack_user_role');
   const quickLecturer = quickRole === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
-  if (!quickAdmin && !quickLecturer) {
+  const quickTa = localStorage.getItem('preptrack_is_ta') === 'true' || localStorage.getItem('ntc_is_ta') === 'true';
+  if (!quickAdmin && !quickLecturer && !quickTa) {
     window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
     return;
   }
@@ -20,8 +21,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
+  const taResCourses = (accessContext.taCourses || []).filter(c => c.can_view_results || c.can_edit_results);
+  const taEditCourses = taResCourses.filter(c => c.can_edit_results);
+  const isScopedTA = Boolean(
+    accessContext.isTA &&
+    taResCourses.length > 0 &&
+    !accessContext.isSuperAdmin &&
+    !accessContext.isAdmin &&
+    !accessContext.isLecturer
+  );
+
   const canManageExams = accessContext.isSuperAdmin ||
     accessContext.isLecturer ||
+    isScopedTA ||
     (accessContext.isAdmin && (window.hasAdminPermission ? window.hasAdminPermission('manage_exams') : true));
 
   if (!canManageExams) {
@@ -31,8 +43,33 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   const isScopedLecturer = Boolean(accessContext.isLecturer && !accessContext.isSuperAdmin);
-  const allowedSubjectIds = new Set((accessContext.assignedSubjectIds || []).map(String));
-  const allowedSubjectNames = new Set((accessContext.assignedSubjectNames || []).map(n => String(n).trim().toLowerCase()));
+  const isCourseScoped = isScopedLecturer || isScopedTA;
+  const allowedSubjectIds = isScopedTA
+    ? new Set(taResCourses.map(c => String(c.subject_id)))
+    : new Set((accessContext.assignedSubjectIds || []).map(String));
+  const allowedSubjectNames = isScopedTA
+    ? new Set(taResCourses.map(c => String(c.subject_name || '').trim().toLowerCase()))
+    : new Set((accessContext.assignedSubjectNames || []).map(n => String(n).trim().toLowerCase()));
+  const taEditableIds = new Set(taEditCourses.map(c => String(c.subject_id)));
+  const taEditableNames = new Set(taEditCourses.map(c => String(c.subject_name || '').trim().toLowerCase()));
+  const taLecturerBySubjectId = new Map(taResCourses.map(c => [String(c.subject_id), c.lecturer_id || null]));
+  const taNameToId = new Map(taResCourses.map(c => [String(c.subject_name || '').trim().toLowerCase(), String(c.subject_id)]));
+
+  if (isScopedTA) {
+    const lecNames = [...new Set(taResCourses.map(c => c.lecturer_name).filter(Boolean))];
+    const subEl = document.querySelector('.admin-header-title p');
+    if (subEl) {
+      subEl.textContent = lecNames.length
+        ? `TA Assessments & Mock Exams — Serving ${lecNames.join(', ')} (${taEditCourses.length ? 'assigned courses only' : 'read-only access'}).`
+        : 'TA Assessments & Mock Exams — Assigned lecturer courses only.';
+    }
+    if (!taEditCourses.length) {
+      const caFormCard = document.getElementById('courseAssessmentForm')?.closest('.admin-card');
+      if (caFormCard) caFormCard.style.display = 'none';
+      const createTabBtn = document.getElementById('tabBtnCreateExam');
+      if (createTabBtn) createTabBtn.style.display = 'none';
+    }
+  }
 
   let allSubjects = [];
   let allAssessments = [];
@@ -64,10 +101,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const raw = await window.supaDB.getSubjects();
       let subjects = Array.isArray(raw) ? raw : (raw?.data || []);
-      if (isScopedLecturer) {
+      if (isCourseScoped) {
         subjects = subjects.filter(s => allowedSubjectIds.has(String(s.id)) || allowedSubjectNames.has(String(s.name || '').trim().toLowerCase()));
       }
       allSubjects = subjects;
+
+      const formSubjects = isScopedTA
+        ? subjects.filter(s => taEditableIds.has(String(s.id)) || taEditableNames.has(String(s.name || '').trim().toLowerCase()))
+        : subjects;
 
       const caSelect = document.getElementById('caCourseSelect');
       const caFilter = document.getElementById('caFilterCourse');
@@ -76,13 +117,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         let html = '<option value="" disabled selected>Select a course / subject</option>';
         let caHtml = '<option value="">Select course...</option>';
         let filterHtml = '<option value="">All Courses</option>';
-        subjects.forEach(sub => {
+        formSubjects.forEach(sub => {
           html += `<option value="${esc(sub.name)}">${esc(sub.name)}</option>`;
           caHtml += `<option value="${esc(sub.id)}" data-name="${esc(sub.name)}">${esc(sub.name)}${sub.course_code ? ' (' + esc(sub.course_code) + ')' : ''}</option>`;
+        });
+        subjects.forEach(sub => {
           filterHtml += `<option value="${esc(sub.id)}">${esc(sub.name)}</option>`;
         });
-        examSubjectSelect.innerHTML = html;
-        if (caSelect) caSelect.innerHTML = caHtml;
+        examSubjectSelect.innerHTML = formSubjects.length ? html : '<option value="" disabled selected>Read-only access (no editable courses)</option>';
+        if (caSelect) caSelect.innerHTML = formSubjects.length ? caHtml : '<option value="" disabled selected>Read-only access</option>';
         if (caFilter) caFilter.innerHTML = filterHtml;
       } else {
         examSubjectSelect.innerHTML = '<option value="" disabled selected>No assigned courses found</option>';
@@ -98,7 +141,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const loadScheduledExams = async () => {
     try {
       let exams = await window.supaDB.getScheduledExams();
-      if (isScopedLecturer && Array.isArray(exams)) {
+      if (isCourseScoped && Array.isArray(exams)) {
         exams = exams.filter(ex =>
           (ex.subject_id && allowedSubjectIds.has(String(ex.subject_id))) ||
           (ex.subject && allowedSubjectNames.has(String(ex.subject).trim().toLowerCase()))
@@ -123,6 +166,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             statusHtml = '<span class="badge-type" style="background:var(--surface-hover);color:var(--text-light);padding:4px 10px;border-radius:99px;font-size:var(--text-xs);">Completed</span>';
           }
 
+          const canEditThisExam = !isScopedTA ||
+            (exam.subject_id && taEditableIds.has(String(exam.subject_id))) ||
+            (exam.subject && taEditableNames.has(String(exam.subject).trim().toLowerCase()));
           html += `
             <tr>
               <td><strong>${exam.title}</strong></td>
@@ -134,12 +180,13 @@ document.addEventListener('DOMContentLoaded', async () => {
               <td>${statusHtml}</td>
               <td>
                 <div class="table-actions">
+                  ${canEditThisExam ? `
                   <button class="btn-icon edit" aria-label="Edit" onclick="window.editExam('${exam.id}')">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
                   </button>
                   <button class="btn-icon delete" aria-label="Delete" onclick="window.deleteExam('${exam.id}')">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-                  </button>
+                  </button>` : '<span style="font-size:11px;color:var(--text-light);">Read-only</span>'}
                 </div>
               </td>
             </tr>
@@ -401,6 +448,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       let list = data || [];
       if (isScopedLecturer) {
         list = list.filter(a => allowedSubjectIds.has(String(a.subject_id)) || allowedSubjectNames.has(String(a.subject_name || '').trim().toLowerCase()));
+      } else if (isScopedTA) {
+        const client = typeof window.getSupabaseClient === 'function' ? window.getSupabaseClient() : window.supabaseClient;
+        const taUid = String(accessContext.effectiveUserId || accessContext.user.id);
+        let accessibleAssessIds = null;
+        if (client) {
+          try {
+            const { data: rpcAssessIds, error: rpcErr } = await client.rpc('ta_accessible_assessment_ids', { p_ta_user_id: taUid });
+            if (!rpcErr && Array.isArray(rpcAssessIds)) {
+              accessibleAssessIds = new Set(rpcAssessIds.map(String));
+            }
+          } catch (_) { }
+        }
+        list = list.filter(a => {
+          const sid = a.subject_id ? String(a.subject_id) : taNameToId.get(String(a.subject_name || '').trim().toLowerCase());
+          if (!sid || !allowedSubjectIds.has(sid)) return false;
+          if (accessibleAssessIds) return accessibleAssessIds.has(String(a.id));
+          return true;
+        });
       }
       allAssessments = list;
       renderCourseAssessmentsTable();
@@ -434,7 +499,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           ? '<span class="badge badge-success">Published</span>'
           : '<span class="badge badge-secondary">Draft</span>');
 
-      const canModify = accessContext.isSuperAdmin || !a.is_finalized;
+      const canEditSubject = !isScopedTA || taEditableIds.has(String(a.subject_id)) || taEditableNames.has(String(a.subject_name || '').trim().toLowerCase());
+      const canModify = accessContext.isSuperAdmin || (!a.is_finalized && canEditSubject);
       return `
         <tr>
           <td><strong>${esc(a.title)}</strong>${a.instructions ? `<div style="font-size:11px;color:var(--text-light);">${esc(a.instructions)}</div>` : ''}</td>
@@ -448,7 +514,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <button type="button" class="btn btn-sm btn-primary ca-enter-marks-btn" data-id="${esc(a.id)}">${canModify ? 'Enter Marks' : 'View Marks'}</button>
               ${canModify ? `<button type="button" class="btn btn-sm btn-outline ca-edit-btn" data-id="${esc(a.id)}">Edit</button>` : ''}
               ${canModify ? `<button type="button" class="btn btn-sm btn-outline ca-toggle-pub-btn" data-id="${esc(a.id)}" data-pub="${a.is_published ? '1' : '0'}">${a.is_published ? 'Unpublish' : 'Publish'}</button>` : ''}
-              ${!a.is_finalized ? `<button type="button" class="btn btn-sm btn-outline ca-finalize-btn" data-id="${esc(a.id)}" style="border-color:#d97706;color:#b45309;">Lock</button>` : ''}
+              ${(!a.is_finalized && !isScopedTA) ? `<button type="button" class="btn btn-sm btn-outline ca-finalize-btn" data-id="${esc(a.id)}" style="border-color:#d97706;color:#b45309;">Lock</button>` : ''}
               ${canModify ? `<button type="button" class="btn btn-sm btn-outline ca-delete-btn" data-id="${esc(a.id)}" style="border-color:var(--danger);color:var(--danger);">Delete</button>` : ''}
             </div>
           </td>
@@ -533,6 +599,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const payload = {
       subject_id: subjectId,
       subject_name: subjectObj.name,
+      lecturer_id: isScopedTA
+        ? (taLecturerBySubjectId.get(String(subjectId)) || null)
+        : (accessContext.isLecturer && accessContext.isAdminPreview ? accessContext.effectiveUserId : undefined),
       title: document.getElementById('caTitle').value.trim(),
       assessment_type: document.getElementById('caType').value,
       max_marks: maxMarks,
@@ -571,13 +640,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!assessment || !marksModal) return;
     activeMarksAssessment = assessment;
 
-    const lockedForUser = Boolean(assessment.is_finalized && !accessContext.isSuperAdmin);
+    const canEditThisMarks = !isScopedTA || taEditableIds.has(String(assessment.subject_id)) || taEditableNames.has(String(assessment.subject_name || '').trim().toLowerCase());
+    const lockedForUser = Boolean((assessment.is_finalized && !accessContext.isSuperAdmin) || !canEditThisMarks);
     document.getElementById('marksModalTitle').textContent = `Marks Entry — ${assessment.title}`;
     document.getElementById('marksModalSubtitle').textContent = `${assessment.subject_name} | ${caTypeLabels[assessment.assessment_type] || assessment.assessment_type} | Max Marks: ${assessment.max_marks}`;
     document.getElementById('marksModalMaxLabel').textContent = assessment.max_marks;
     document.getElementById('marksLockedBanner').style.display = lockedForUser ? 'block' : 'none';
     document.getElementById('saveAllMarksBtn').style.display = lockedForUser ? 'none' : 'inline-flex';
-    document.getElementById('finalizeAssessmentFromModalBtn').style.display = assessment.is_finalized ? 'none' : 'inline-flex';
+    document.getElementById('finalizeAssessmentFromModalBtn').style.display = (assessment.is_finalized || isScopedTA) ? 'none' : 'inline-flex';
 
     const tbody = document.getElementById('marksEntryTableBody');
     tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-light);">Loading enrolled students...</td></tr>';
@@ -591,9 +661,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       ]);
 
       const enrolledIds = new Set((enrollRes.data || []).map(e => String(e.user_id)));
+      const selfUid = accessContext ? String(accessContext.effectiveUserId || accessContext.user?.id || '') : null;
       const enrolledStudents = (studentsRes.data || []).filter(st =>
-        enrolledIds.has(String(st.id)) ||
-        (st.course && st.course.trim().toLowerCase() === assessment.subject_name.trim().toLowerCase())
+        (!isScopedTA || !selfUid || String(st.id) !== selfUid) &&
+        (enrolledIds.has(String(st.id)) ||
+        (st.course && st.course.trim().toLowerCase() === assessment.subject_name.trim().toLowerCase()))
       ).sort((a, b) => (a.full_name || a.email || '').localeCompare(b.full_name || b.email || ''));
 
       const scoreMap = {};

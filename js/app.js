@@ -490,17 +490,219 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // === Admin & Lecturer Role Navigation ===
+  // === Admin, Lecturer & TA Role Navigation + Admin View Switcher ===
+  const escHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
   const userRole = localStorage.getItem('preptrack_user_role') || '';
   const isAdmin = (localStorage.getItem('preptrack_is_admin') || localStorage.getItem('ntc_is_admin')) === 'true';
-  const isLecturer = !isAdmin && (userRole === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true');
+  const adminPreview = isAdmin && typeof window.getAdminPreview === 'function' ? window.getAdminPreview() : null;
+  const isLecturer = adminPreview
+    ? adminPreview.role === 'lecturer'
+    : (!isAdmin && (userRole === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true'));
+  const isAdminTaPreview = !!(adminPreview && adminPreview.role === 'ta');
+  const isAdminStudentPreview = !!(adminPreview && adminPreview.role === 'student');
   const isSuperAdminEmail = (localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email')) === 'atoopase@gmail.com';
   const isAdminSidebar = document.querySelector('.admin-sidebar');
+  const currentFile = window.location.pathname.split('/').pop() || '';
+  const isTaPage = currentFile === 'ta.html';
+
+  const setTaViewMode = (mode) => {
+    try {
+      localStorage.setItem('preptrack_view_mode', mode);
+      localStorage.setItem('ntc_view_mode', mode);
+    } catch { /* ignore */ }
+  };
+
+  window.openAdminViewSwitcherModal = async () => {
+    if (!isAdmin) return;
+    const client = window.getSupabaseClient ? window.getSupabaseClient() : null;
+    if (!client) return;
+
+    document.getElementById('ptAdminSwitchOverlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'ptAdminSwitchOverlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+    overlay.innerHTML = `
+      <div role="dialog" aria-modal="true" aria-labelledby="ptSwitchTitle" style="background:var(--surface,#fff);color:var(--text,#0f172a);border:1px solid var(--border,#e2e8f0);border-radius:16px;padding:22px;width:min(580px,96vw);max-height:86vh;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 60px rgba(0,0,0,0.28);">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+          <div>
+            <h2 id="ptSwitchTitle" style="margin:0;font-size:1.15rem;font-weight:800;">View Portal As</h2>
+            <p style="margin:3px 0 0;font-size:13px;color:var(--text-light);">Preview PrepTrack as any Lecturer, Teaching Assistant, or Student.</p>
+          </div>
+          <button type="button" data-close style="background:none;border:none;font-size:22px;line-height:1;cursor:pointer;color:var(--text-light);padding:4px 8px;">&times;</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;" id="ptSwitchTabs">
+          <button type="button" class="btn btn-sm btn-primary" data-sw-tab="lecturer">Lecturer</button>
+          <button type="button" class="btn btn-sm btn-outline" data-sw-tab="ta">Teaching Assistant (TA)</button>
+          <button type="button" class="btn btn-sm btn-outline" data-sw-tab="student">Student</button>
+        </div>
+        <input type="search" id="ptSwitchSearch" class="admin-input" placeholder="Search by name, ID, email or course..." autocomplete="off" style="width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);">
+        <div id="ptSwitchQuickStudent" style="display:none;">
+          <button type="button" class="btn btn-sm btn-outline" id="ptSwitchDefaultStudentBtn" style="width:100%;justify-content:center;">Preview Default Student Experience</button>
+        </div>
+        <div id="ptSwitchList" style="overflow-y:auto;flex:1;min-height:140px;max-height:48vh;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:13px;color:var(--text-light);padding:12px;">Loading...</div>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+
+    const close = () => { document.removeEventListener('keydown', onEsc); overlay.remove(); };
+    const onEsc = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onEsc);
+    overlay.addEventListener('click', e => { if (e.target === overlay || e.target.closest('[data-close]')) close(); });
+
+    const listEl = overlay.querySelector('#ptSwitchList');
+    const searchEl = overlay.querySelector('#ptSwitchSearch');
+    const quickStu = overlay.querySelector('#ptSwitchQuickStudent');
+    let activeTab = 'lecturer';
+    let lecturersCache = null;
+    let tasCache = null;
+    let studentsCache = null;
+
+    overlay.querySelector('#ptSwitchDefaultStudentBtn')?.addEventListener('click', () => {
+      window.setAdminPreview({ role: 'student', targetId: null, targetName: 'Default Student View' });
+    });
+
+    const loadLecturers = async () => {
+      if (lecturersCache) return lecturersCache;
+      const { data, error } = await client.rpc('admin_list_lecturers_and_courses');
+      if (error) throw error;
+      const map = new Map();
+      (data || []).forEach(r => {
+        const id = String(r.lecturer_user_id);
+        const cur = map.get(id) || { id, name: r.full_name || r.email || 'Lecturer', email: r.email || '', staffId: r.staff_id || '', title: r.title || '', courses: [] };
+        if (r.subject_name) cur.courses.push(r.subject_name);
+        map.set(id, cur);
+      });
+      lecturersCache = [...map.values()];
+      return lecturersCache;
+    };
+
+    const loadTas = async () => {
+      if (tasCache) return tasCache;
+      const { data, error } = await client.rpc('admin_list_course_assistants', { p_lecturer_id: null });
+      if (error) throw error;
+      const map = new Map();
+      (data || []).forEach(r => {
+        const id = String(r.student_id);
+        const cur = map.get(id) || { id, name: r.full_name || r.email || 'TA', email: r.email || '', indexNumber: r.index_number || '', entries: [] };
+        cur.entries.push(`${r.subject_name || 'Course'}${r.lecturer_name ? ' · ' + r.lecturer_name : ''}`);
+        map.set(id, cur);
+      });
+      tasCache = [...map.values()];
+      return tasCache;
+    };
+
+    const loadStudents = async () => {
+      if (studentsCache) return studentsCache;
+      const { data, error } = await client
+        .from('profiles')
+        .select('id, full_name, email, index_number, programme')
+        .eq('role', 'student')
+        .order('full_name')
+        .limit(200);
+      if (error) throw error;
+      studentsCache = data || [];
+      return studentsCache;
+    };
+
+    const renderList = async () => {
+      const q = (searchEl.value || '').trim().toLowerCase();
+      quickStu.style.display = activeTab === 'student' ? 'block' : 'none';
+      try {
+        if (activeTab === 'lecturer') {
+          const rows = (await loadLecturers()).filter(l =>
+            !q || `${l.name} ${l.staffId} ${l.email} ${l.courses.join(' ')}`.toLowerCase().includes(q)
+          );
+          listEl.innerHTML = rows.length ? rows.map(l => `
+            <button type="button" data-pick-role="lecturer" data-pick-id="${escHtml(l.id)}" data-pick-name="${escHtml(l.name)}" data-pick-email="${escHtml(l.email)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);cursor:pointer;font:inherit;">
+              <span style="min-width:0;">
+                <strong style="display:block;font-size:14px;">${escHtml(l.title ? l.title + ' ' : '')}${escHtml(l.name)}</strong>
+                <small style="display:block;font-size:12px;color:var(--text-light);">${escHtml([l.staffId, l.courses.join(', ') || 'No courses'].filter(Boolean).join(' · '))}</small>
+              </span>
+              <span class="btn btn-sm btn-primary" style="flex-shrink:0;">View As</span>
+            </button>`).join('') : '<div style="font-size:13px;color:var(--text-light);padding:10px;">No lecturers found.</div>';
+        } else if (activeTab === 'ta') {
+          const rows = (await loadTas()).filter(t =>
+            !q || `${t.name} ${t.indexNumber} ${t.email} ${t.entries.join(' ')}`.toLowerCase().includes(q)
+          );
+          listEl.innerHTML = rows.length ? rows.map(t => `
+            <button type="button" data-pick-role="ta" data-pick-id="${escHtml(t.id)}" data-pick-name="${escHtml(t.name)}" data-pick-email="${escHtml(t.email)}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);cursor:pointer;font:inherit;">
+              <span style="min-width:0;">
+                <strong style="display:block;font-size:14px;">${escHtml(t.name)}</strong>
+                <small style="display:block;font-size:12px;color:var(--text-light);">${escHtml([t.indexNumber || t.email, t.entries.join(' | ')].filter(Boolean).join(' · '))}</small>
+              </span>
+              <span class="btn btn-sm btn-primary" style="flex-shrink:0;">View As</span>
+            </button>`).join('') : '<div style="font-size:13px;color:var(--text-light);padding:10px;">No Teaching Assistants found.</div>';
+        } else {
+          const rows = (await loadStudents()).filter(s =>
+            !q || `${s.full_name || ''} ${s.index_number || ''} ${s.email || ''} ${s.programme || ''}`.toLowerCase().includes(q)
+          ).slice(0, 40);
+          listEl.innerHTML = rows.length ? rows.map(s => `
+            <button type="button" data-pick-role="student" data-pick-id="${escHtml(s.id)}" data-pick-name="${escHtml(s.full_name || s.email || 'Student')}" data-pick-email="${escHtml(s.email || '')}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);cursor:pointer;font:inherit;">
+              <span style="min-width:0;">
+                <strong style="display:block;font-size:14px;">${escHtml(s.full_name || s.email || 'Student')}</strong>
+                <small style="display:block;font-size:12px;color:var(--text-light);">${escHtml([s.index_number, s.email, s.programme].filter(Boolean).join(' · '))}</small>
+              </span>
+              <span class="btn btn-sm btn-primary" style="flex-shrink:0;">View As</span>
+            </button>`).join('') : '<div style="font-size:13px;color:var(--text-light);padding:10px;">No students found.</div>';
+        }
+      } catch (err) {
+        listEl.innerHTML = `<div style="font-size:13px;color:var(--danger);padding:10px;">${escHtml(err.message || 'Could not load users.')}</div>`;
+      }
+    };
+
+    overlay.querySelectorAll('[data-sw-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.swTab;
+        overlay.querySelectorAll('[data-sw-tab]').forEach(b => {
+          b.className = b.dataset.swTab === activeTab ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline';
+        });
+        listEl.innerHTML = '<div style="font-size:13px;color:var(--text-light);padding:12px;">Loading...</div>';
+        renderList();
+      });
+    });
+
+    searchEl.addEventListener('input', () => renderList());
+    listEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-pick-role]');
+      if (!btn || !window.setAdminPreview) return;
+      window.setAdminPreview({
+        role: btn.dataset.pickRole,
+        targetId: btn.dataset.pickId,
+        targetName: btn.dataset.pickName,
+        targetEmail: btn.dataset.pickEmail
+      });
+    });
+
+    await renderList();
+    searchEl.focus();
+  };
+
+  if (isAdmin && adminPreview) {
+    const targetMain = document.querySelector('main.dashboard-main') || document.querySelector('main');
+    if (targetMain && !document.getElementById('ptAdminPreviewBanner')) {
+      const roleLabel = adminPreview.role === 'lecturer' ? 'Lecturer' : (adminPreview.role === 'ta' ? 'TA' : 'Student');
+      const banner = document.createElement('div');
+      banner.id = 'ptAdminPreviewBanner';
+      banner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:16px;border-radius:10px;background:var(--primary-ghost);border:1px solid var(--border);font-size:13px;';
+      banner.innerHTML = `
+        <span><strong>Admin View (${escHtml(roleLabel)}):</strong> ${escHtml(adminPreview.targetName || 'Preview Mode')}</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-outline" id="ptPreviewSwitchBtn">Switch View</button>
+          <button type="button" class="btn btn-sm btn-primary" id="ptPreviewReturnAdminBtn">Return to Admin Portal</button>
+        </div>`;
+      banner.querySelector('#ptPreviewSwitchBtn')?.addEventListener('click', () => window.openAdminViewSwitcherModal());
+      banner.querySelector('#ptPreviewReturnAdminBtn')?.addEventListener('click', () => window.clearAdminPreview?.({ redirect: true }));
+      targetMain.prepend(banner);
+    }
+  }
 
   if (isAdminSidebar) {
     const superLink = document.getElementById('superAdminLink');
     if (superLink) {
-      superLink.style.display = isSuperAdminEmail ? 'flex' : 'none';
+      superLink.style.display = (isSuperAdminEmail && !adminPreview) ? 'flex' : 'none';
     }
   }
 
@@ -688,48 +890,59 @@ document.addEventListener('DOMContentLoaded', () => {
         dropdownMenu.appendChild(switchLink);
       }
     }
-  } else if (isAdmin) {
+  } else if ((isAdmin && !adminPreview) || isAdminStudentPreview) {
     // --- Inject into user dropdown (works on all pages) ---
     const dropdownMenu = document.getElementById('userDropdownMenu');
     if (dropdownMenu) {
       const divider = document.createElement('div');
       divider.className = 'dropdown-divider';
 
+      const switchModalLink = document.createElement('a');
+      switchModalLink.className = 'dropdown-item';
+      switchModalLink.href = '#';
+      switchModalLink.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> View As (Lecturer / TA / Student)`;
+      switchModalLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        dropdownMenu.classList.remove('active', 'open');
+        window.openAdminViewSwitcherModal();
+      });
+
       const switchLink = document.createElement('a');
       switchLink.className = 'dropdown-item';
 
-      if (isAdminSidebar) {
-        // Admin page — offer "View as Student"
+      if (isAdminSidebar && !adminPreview) {
+        // Admin page — offer quick "View as Student" too
         switchLink.href = 'dashboard.html';
         switchLink.innerHTML = `
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           View as Student
         `;
-        switchLink.addEventListener('click', () => {
-          localStorage.setItem('preptrack_view_mode', 'student');
-          localStorage.setItem('ntc_view_mode', 'student'); localStorage.setItem('preptrack_view_mode', 'student');
+        switchLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          window.setAdminPreview?.({ role: 'student', targetId: null, targetName: 'Student View' });
         });
       } else {
-        // Student page — offer "Return to Admin"
-        switchLink.href = 'admin-lessons.html';
+        // Student page or preview — offer "Return to Admin Portal"
+        switchLink.href = isSuperAdminEmail ? 'admin-users.html' : 'admin-lessons.html';
         switchLink.style.color = 'var(--accent)';
         switchLink.innerHTML = `
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
           Admin Portal
         `;
-        switchLink.addEventListener('click', () => {
-          localStorage.setItem('preptrack_view_mode', 'admin');
-          localStorage.setItem('ntc_view_mode', 'admin'); localStorage.setItem('preptrack_view_mode', 'admin');
+        switchLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          window.clearAdminPreview?.({ redirect: true });
         });
       }
 
-      // Insert before the logout divider (last .dropdown-divider)
       const lastDivider = [...dropdownMenu.querySelectorAll('.dropdown-divider')].pop();
       if (lastDivider) {
         dropdownMenu.insertBefore(divider, lastDivider);
+        dropdownMenu.insertBefore(switchModalLink, lastDivider);
         dropdownMenu.insertBefore(switchLink, lastDivider);
       } else {
         dropdownMenu.appendChild(divider);
+        dropdownMenu.appendChild(switchModalLink);
         dropdownMenu.appendChild(switchLink);
       }
     }
@@ -740,31 +953,42 @@ document.addEventListener('DOMContentLoaded', () => {
       const sections = sidebarNav.querySelectorAll('.sidebar-section');
       const lastSection = sections[sections.length - 1];
 
-      if (isAdminSidebar && lastSection) {
-        const studentLink = document.createElement('a');
-        studentLink.href = 'dashboard.html';
-        studentLink.className = 'sidebar-link';
-        studentLink.innerHTML = `
+      if (isAdminSidebar && !adminPreview && lastSection) {
+        const switchBtnLink = document.createElement('a');
+        switchBtnLink.href = '#';
+        switchBtnLink.className = 'sidebar-link';
+        switchBtnLink.innerHTML = `
           <span class="sidebar-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </span>
-          View as Student
+          View As (Lec / TA / Stu)
         `;
-        studentLink.style.cssText = 'margin-top:var(--space-md);border-top:1px solid var(--border);padding-top:var(--space-md);';
-        studentLink.addEventListener('click', () => {
-          localStorage.setItem('preptrack_view_mode', 'student');
-          localStorage.setItem('ntc_view_mode', 'student'); localStorage.setItem('preptrack_view_mode', 'student');
+        switchBtnLink.style.cssText = 'margin-top:var(--space-md);border-top:1px solid var(--border);padding-top:var(--space-md);';
+        switchBtnLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          window.openAdminViewSwitcherModal();
         });
-        lastSection.appendChild(studentLink);
+        lastSection.appendChild(switchBtnLink);
       } else if (!isAdminSidebar && lastSection) {
-        // Inject into student sidebar (e.g. Dashboard, Profile) as its own tidy section
         const adminSection = document.createElement('div');
         adminSection.className = 'sidebar-section sidebar-section-admin';
         adminSection.innerHTML = `
           <div class="sidebar-section-title">Administration</div>
         `;
+        const switchSideLink = document.createElement('a');
+        switchSideLink.href = '#';
+        switchSideLink.className = 'sidebar-link';
+        switchSideLink.innerHTML = `
+          <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></span>
+          Switch Role / User
+        `;
+        switchSideLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          window.openAdminViewSwitcherModal();
+        });
+
         const adminLink = document.createElement('a');
-        adminLink.href = 'admin-lessons.html';
+        adminLink.href = isSuperAdminEmail ? 'admin-users.html' : 'admin-lessons.html';
         adminLink.className = 'sidebar-link sidebar-link-admin';
         adminLink.innerHTML = `
           <span class="sidebar-icon">
@@ -773,10 +997,11 @@ document.addEventListener('DOMContentLoaded', () => {
           <span class="sidebar-admin-text">Admin Portal</span>
           <svg class="sidebar-admin-arrow" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         `;
-        adminLink.addEventListener('click', () => {
-          localStorage.setItem('preptrack_view_mode', 'admin');
-          localStorage.setItem('ntc_view_mode', 'admin'); localStorage.setItem('preptrack_view_mode', 'admin');
+        adminLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          window.clearAdminPreview?.({ redirect: true });
         });
+        adminSection.appendChild(switchSideLink);
         adminSection.appendChild(adminLink);
         lastSection.insertAdjacentElement('afterend', adminSection);
       }
@@ -792,14 +1017,18 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch { /* ignore */ }
     };
 
-    const tuneTaAdminSidebar = (taCourses = []) => {
-      if (!isAdminSidebar || isTaPage) return;
-      const canAttendance = Array.isArray(taCourses)
-        ? taCourses.some(c => c.can_take_attendance)
-        : true;
+    const tuneTaAdminSidebar = (taCourses = null) => {
+      if (!isAdminSidebar) return;
+      const list = Array.isArray(taCourses) ? taCourses : [];
+      const hasList = Array.isArray(taCourses);
+      const canStu = hasList ? list.some(c => c.can_view_students !== false || c.can_take_attendance || c.can_view_results || c.can_edit_results) : true;
+      const canAtt = hasList ? list.some(c => c.can_take_attendance) : true;
+      const canExm = hasList ? list.some(c => c.can_view_results || c.can_edit_results) : true;
+      const canMat = hasList ? list.some(c => c.can_post_materials) : true;
+
       const brandLabel = document.querySelector('.navbar-brand span');
-      if (brandLabel && brandLabel.textContent.trim() === 'Admin Portal') {
-        brandLabel.textContent = 'TA Portal';
+      if (brandLabel && (brandLabel.textContent.trim() === 'Admin Portal' || isTaPage)) {
+        brandLabel.innerHTML = 'TA <em>Portal</em>';
       }
       const sidebarNav = document.querySelector('.sidebar-nav');
       if (sidebarNav) {
@@ -808,14 +1037,33 @@ document.addEventListener('DOMContentLoaded', () => {
         taSection.className = 'sidebar-section';
         taSection.innerHTML = `
           <div class="sidebar-section-title">TA Portal</div>
-          <a href="ta.html" class="sidebar-link">
-            <span class="sidebar-icon"><span style="font-weight:800;font-size:12px;">TA</span></span>
-            TA Portal
+          <a href="ta.html" class="sidebar-link ${currentFile === 'ta.html' ? 'active' : ''}">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg></span>
+            TA Dashboard
           </a>
-          ${canAttendance ? `
+          ${canStu ? `
+          <a href="admin-users.html" class="sidebar-link ${currentFile === 'admin-users.html' ? 'active' : ''}">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></span>
+            Course Students
+          </a>` : ''}
+          ${canAtt ? `
           <a href="admin-attendance.html" class="sidebar-link ${currentFile === 'admin-attendance.html' ? 'active' : ''}">
             <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
             Attendance
+          </a>` : ''}
+          ${canExm ? `
+          <a href="admin-exams.html" class="sidebar-link ${currentFile === 'admin-exams.html' ? 'active' : ''}">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+            Assessments &amp; Exams
+          </a>` : ''}
+          ${canMat ? `
+          <a href="admin-lessons.html" class="sidebar-link ${currentFile === 'admin-lessons.html' ? 'active' : ''}">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
+            Lessons
+          </a>
+          <a href="admin-past-questions.html" class="sidebar-link ${currentFile === 'admin-past-questions.html' ? 'active' : ''}">
+            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+            Past Questions
           </a>` : ''}
         `;
         const viewStuLink = document.createElement('a');
@@ -864,11 +1112,11 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const mountTaStudentPortalSwitchers = (taCourses = null) => {
-      if (isTaPage) return;
       if (isAdminSidebar) {
         tuneTaAdminSidebar(taCourses);
         return;
       }
+      if (isTaPage) return;
 
       const sidebarNav = document.querySelector('.sidebar-nav');
       if (sidebarNav && !document.getElementById('ptTaSidebarSection')) {
@@ -943,26 +1191,36 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('taStudentViewBanner')?.remove();
     };
 
-    if (localStorage.getItem('preptrack_is_ta') === 'true') {
-      mountTaStudentPortalSwitchers(null);
-    }
-
-    // Always verify live TA status so newly promoted or removed TAs update immediately
-    if (!isTaPage && typeof window.getSupabaseClient === 'function') {
-      const sbClient = window.getSupabaseClient();
-      if (sbClient) {
-        sbClient.rpc('ta_my_courses').then(({ data, error }) => {
-          if (error) return;
-          if (Array.isArray(data) && data.length > 0) {
-            localStorage.setItem('preptrack_is_ta', 'true');
-            localStorage.setItem('ntc_is_ta', 'true');
-            mountTaStudentPortalSwitchers(data);
-          } else {
-            localStorage.removeItem('preptrack_is_ta');
-            localStorage.removeItem('ntc_is_ta');
-            removeTaStudentPortalSwitchers();
+    if (isAdminTaPreview) {
+      if (window.supaAuth && typeof window.supaAuth.getUserAccessContext === 'function') {
+        window.supaAuth.getUserAccessContext().then((ctx) => {
+          if (ctx && ctx.isTA && Array.isArray(ctx.taCourses)) {
+            mountTaStudentPortalSwitchers(ctx.taCourses);
           }
         }).catch(() => {});
+      }
+    } else {
+      if (localStorage.getItem('preptrack_is_ta') === 'true') {
+        mountTaStudentPortalSwitchers(null);
+      }
+
+      // Always verify live TA status so newly promoted or removed TAs update immediately
+      if (typeof window.getSupabaseClient === 'function') {
+        const sbClient = window.getSupabaseClient();
+        if (sbClient) {
+          sbClient.rpc('ta_my_courses').then(({ data, error }) => {
+            if (error) return;
+            if (Array.isArray(data) && data.length > 0) {
+              localStorage.setItem('preptrack_is_ta', 'true');
+              localStorage.setItem('ntc_is_ta', 'true');
+              mountTaStudentPortalSwitchers(data);
+            } else {
+              localStorage.removeItem('preptrack_is_ta');
+              localStorage.removeItem('ntc_is_ta');
+              removeTaStudentPortalSwitchers();
+            }
+          }).catch(() => {});
+        }
       }
     }
   }

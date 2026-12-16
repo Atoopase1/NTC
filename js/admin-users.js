@@ -9,7 +9,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const quickAdmin = (localStorage.getItem('preptrack_is_admin') || localStorage.getItem('ntc_is_admin')) === 'true';
   const quickRole = localStorage.getItem('preptrack_user_role');
   const quickLecturer = quickRole === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
-  if (!quickAdmin && !quickLecturer) {
+  const quickTa = localStorage.getItem('preptrack_is_ta') === 'true' || localStorage.getItem('ntc_is_ta') === 'true';
+  if (!quickAdmin && !quickLecturer && !quickTa) {
     window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
     return;
   }
@@ -20,9 +21,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
+  const taStudentCourses = (accessContext.taCourses || []).filter(c =>
+    c.can_view_students !== false || c.can_take_attendance || c.can_view_results || c.can_edit_results
+  );
+  const isScopedTA = Boolean(
+    accessContext.isTA &&
+    taStudentCourses.length > 0 &&
+    !accessContext.isSuperAdmin &&
+    !accessContext.isAdmin &&
+    !accessContext.isLecturer
+  );
+  if (isScopedTA) {
+    accessContext = {
+      ...accessContext,
+      assignedSubjectIds: taStudentCourses.map(c => c.subject_id),
+      assignedSubjectNames: taStudentCourses.map(c => c.subject_name)
+    };
+  }
+
   const canManageStudents = accessContext.isSuperAdmin ||
     (accessContext.isAdmin && (window.hasAdminPermission ? window.hasAdminPermission('manage_students') : true)) ||
-    accessContext.isLecturer;
+    accessContext.isLecturer ||
+    isScopedTA;
 
   if (!canManageStudents) {
     alert('You do not have permission to view or manage students.');
@@ -30,12 +50,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
-  const isScopedLecturer = Boolean(accessContext.isLecturer && !accessContext.isSuperAdmin);
+  const isScopedLecturer = Boolean((accessContext.isLecturer || isScopedTA) && !accessContext.isSuperAdmin);
   if (isScopedLecturer) {
     const titleEl = document.getElementById('manageStudentsTitle');
     const subEl = document.getElementById('manageStudentsSubtitle');
-    if (titleEl) titleEl.textContent = 'My Course Students';
-    if (subEl) subEl.textContent = 'Viewing students enrolled in your assigned courses. Select any student to inspect their course-scoped academic profile.';
+    if (titleEl) titleEl.textContent = isScopedTA ? 'Course Students (TA View)' : 'My Course Students';
+    if (subEl) {
+      if (isScopedTA) {
+        const lecNames = [...new Set(taStudentCourses.map(c => c.lecturer_name).filter(Boolean))];
+        subEl.textContent = lecNames.length
+          ? `Serving ${lecNames.join(', ')} — viewing enrolled students in your granted courses only.`
+          : 'Viewing students enrolled in your granted TA courses only.';
+      } else {
+        subEl.textContent = 'Viewing students enrolled in your assigned courses. Select any student to inspect their course-scoped academic profile.';
+      }
+    }
   }
 
   const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -62,8 +91,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const loadLecturers = async () => {
     if (isScopedLecturer) {
       return [{
-        id: accessContext.user.id,
-        courses: (accessContext.assignedCourses || []).map(a => ({ subjectId: a.subject_id, programme: a.programme }))
+        id: accessContext.effectiveUserId || accessContext.user.id,
+        courses: isScopedTA
+          ? taStudentCourses.map(c => ({ subjectId: c.subject_id, programme: '' }))
+          : (accessContext.assignedCourses || []).map(a => ({ subjectId: a.subject_id, programme: a.programme }))
       }];
     }
     try {
@@ -122,9 +153,27 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (studentsRes.error) { console.error(studentsRes.error); showError(); return; }
 
       allSubjects = Array.isArray(subjRes) ? subjRes : (subjRes?.data || []);
+      if (isScopedLecturer) {
+        const sIds = new Set((accessContext.assignedSubjectIds || []).map(String));
+        const sNames = new Set((accessContext.assignedSubjectNames || []).map(n => String(n).trim().toLowerCase()));
+        allSubjects = allSubjects.filter(s => sIds.has(String(s.id)) || sNames.has(String(s.name || '').trim().toLowerCase()));
+      }
       allEnrollments = enrollRes.data || [];
       allResults = resultsRes.data || [];
       allAssessmentScores = assessScores || [];
+      if (isScopedTA) {
+        const resNames = new Set(
+          taStudentCourses.filter(c => c.can_view_results || c.can_edit_results).map(c => String(c.subject_name || '').trim().toLowerCase())
+        );
+        const resIds = new Set(
+          taStudentCourses.filter(c => c.can_view_results || c.can_edit_results).map(c => String(c.subject_id))
+        );
+        allResults = allResults.filter(r => resNames.has(String(r.subject || '').trim().toLowerCase()));
+        allAssessmentScores = allAssessmentScores.filter(sc => {
+          const a = sc.course_assessments;
+          return a && (resIds.has(String(a.subject_id)) || resNames.has(String(a.subject_name || '').trim().toLowerCase()));
+        });
+      }
       let profiles = studentsRes.data || [];
 
       if (isScopedLecturer) {

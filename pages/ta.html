@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TA Portal | PrepTrack</title>
+  <title>TA Dashboard | PrepTrack</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -21,7 +21,7 @@
       align-items: flex-start;
       gap: 14px;
       flex-wrap: wrap;
-      margin-bottom: var(--space-md);
+      margin-bottom: var(--space-lg);
     }
     .ta-serving-pill {
       display: inline-flex;
@@ -35,92 +35,23 @@
       color: var(--primary);
       margin-top: 6px;
     }
-    .ta-course-bar {
+    .ta-quick-actions {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
+      gap: 8px;
       flex-wrap: wrap;
-      padding: 14px 16px;
-      margin-bottom: var(--space-md);
-    }
-    .ta-perm-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
       align-items: center;
-    }
-    .ta-section-card {
-      padding: 18px;
-      margin-bottom: var(--space-lg);
-    }
-    .ta-section-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 12px;
-    }
-    .ta-section-head h2 {
-      font-size: 1.08rem;
-      font-weight: 700;
-      margin: 0;
-    }
-    .ta-grid-form {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-    .ta-list-row {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      padding: 10px 0;
-      border-top: 1px solid var(--border);
-    }
-    .ta-list-row:first-child { border-top: none; }
-    .ta-list-row input[type=number] {
-      width: 84px;
-      min-height: 38px;
-      padding: 6px 8px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--surface);
-      color: var(--text);
-      font: inherit;
-    }
-    .ta-list-row select {
-      min-height: 38px;
-      padding: 6px 10px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--surface);
-      color: var(--text);
-      font: inherit;
     }
     #taMsg {
       padding: 10px 14px;
       border-radius: 10px;
       font-weight: 600;
       font-size: 13px;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
       background: var(--surface);
       border: 1px solid var(--border);
     }
     #taMsg:empty { display: none; }
     [hidden] { display: none !important; }
-    .ta-sub-tabs {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
-    }
   </style>
 </head>
 <body>
@@ -133,7 +64,7 @@
         </button>
         <a href="ta.html" class="navbar-brand">
           <div class="brand-icon"><img src="../icons/LOGO.PNG" alt="PrepTrack Logo"></div>
-          <span>Prep<em>Track</em></span>
+          <span>TA <em>Portal</em></span>
         </a>
       </div>
 
@@ -168,169 +99,70 @@
   <div class="dashboard-layout">
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
-    <!-- Sidebar -->
+    <!-- Sidebar (populated/tuned cleanly by js/app.js for permitted sections) -->
     <aside class="sidebar admin-sidebar" id="sidebar">
-      <div class="sidebar-brand" style="display:flex;align-items:center;justify-content:space-between;padding:var(--space-md) var(--space-lg);border-bottom:1px solid var(--border);">
-        <span style="font-weight:800;font-size:15px;">TA Portal</span>
-        <span class="sidebar-badge" style="background:var(--primary-ghost);color:var(--primary);padding:2px 10px;border-radius:99px;font-size:11px;font-weight:700;">TA</span>
-      </div>
-      <div class="sidebar-nav">
-        <div class="sidebar-section">
-          <div class="sidebar-section-title">Assigned Course Tools</div>
-          <a href="#stuSection" class="sidebar-link active" id="navStuLink" hidden>
-            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></span>
-            Course Students
-          </a>
-          <a href="admin-attendance.html" class="sidebar-link" id="navAttLink" hidden>
-            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
-            Attendance Console
-          </a>
-          <a href="#resSection" class="sidebar-link" id="navResLink" hidden>
-            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
-            Results &amp; Assessments
-          </a>
-          <a href="#matSection" class="sidebar-link" id="navMatLink" hidden>
-            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
-            Materials &amp; Past Questions
-          </a>
-        </div>
-
-        <div class="sidebar-section">
-          <div class="sidebar-section-title">Account</div>
-          <a href="dashboard.html" class="sidebar-link" id="taSidebarStudentLink">
-            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>
-            View as Student
-          </a>
-          <a href="profile.html" class="sidebar-link">
-            <span class="sidebar-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
-            My Profile
-          </a>
-        </div>
-      </div>
+      <div class="sidebar-nav"></div>
     </aside>
 
     <main class="dashboard-main">
       <div class="ta-portal-top">
         <div>
-          <h1 style="margin:0; font-size:1.65rem; font-weight:800;">Teaching Assistant Portal</h1>
-          <p style="margin:4px 0 0; color:var(--text-light); font-size:var(--text-sm);">You can see and manage only the courses and tools allowed for the lecturer you serve.</p>
+          <h1 style="margin:0; font-size:1.65rem; font-weight:800;">Teaching Assistant Dashboard</h1>
+          <p style="margin:4px 0 0; color:var(--text-light); font-size:var(--text-sm);">Manage the exact same Attendance, Assessments, Mock Exams, Students, and Materials consoles strictly for your assigned lecturer courses.</p>
           <div class="ta-serving-pill" id="taServingBadge" hidden>Serving Lecturer</div>
         </div>
-        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <div class="ta-quick-actions" id="taQuickActions">
           <button type="button" class="btn btn-outline" id="taViewAsStudentBtn">View as Student</button>
         </div>
       </div>
 
       <p id="taMsg" role="status"></p>
 
-      <div class="admin-card ta-course-bar" id="taCourseBar" hidden>
-        <div style="flex:1; min-width:220px;">
-          <label for="taCourse" style="display:block; font-size:12px; font-weight:700; color:var(--text-light); margin-bottom:4px;">Selected Assigned Course</label>
-          <select id="taCourse" class="admin-input" aria-label="Course" style="width:100%; max-width:460px;"></select>
+      <!-- KPIs -->
+      <section class="dash-kpis" id="taKpis" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); margin-bottom:var(--space-lg);" hidden>
+        <div class="dash-kpi-card">
+          <span class="dash-kpi-label">Assigned Courses</span>
+          <div class="dash-kpi-value" id="kpiTaCourses">-</div>
         </div>
-        <div>
-          <div style="font-size:12px; font-weight:700; color:var(--text-light); margin-bottom:4px;">Allowed Tools</div>
-          <div class="ta-perm-chips" id="taPermChips"></div>
+        <div class="dash-kpi-card">
+          <span class="dash-kpi-label">Course Students</span>
+          <div class="dash-kpi-value" id="kpiTaStudents">-</div>
+        </div>
+        <div class="dash-kpi-card">
+          <span class="dash-kpi-label">Attendance Sessions</span>
+          <div class="dash-kpi-value" id="kpiTaSessions">-</div>
+        </div>
+        <div class="dash-kpi-card">
+          <span class="dash-kpi-label">Course Assessments</span>
+          <div class="dash-kpi-value" id="kpiTaAssessments">-</div>
+        </div>
+      </section>
+
+      <!-- Assigned Courses & Permissions Table -->
+      <div class="widget dash-card" id="taCoursesCard" style="margin-bottom:var(--space-lg);" hidden>
+        <div class="widget-header">
+          <h3 class="widget-title">My Assigned Courses &amp; Allowed Consoles</h3>
+        </div>
+        <div class="widget-body" style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Course</th>
+                <th>Serving Lecturer</th>
+                <th>Allowed Permissions</th>
+                <th>Open Console</th>
+              </tr>
+            </thead>
+            <tbody id="taCoursesTableBody"></tbody>
+          </table>
         </div>
       </div>
-
-      <!-- 1. Enrolled Students -->
-      <section class="admin-card ta-section-card" id="stuSection" hidden>
-        <div class="ta-section-head">
-          <h2>Enrolled Students (<span id="stuCount">0</span>)</h2>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <input type="search" id="stuSearch" class="admin-input" placeholder="Filter by name or index..." style="min-height:36px; width:210px;">
-            <button type="button" class="btn btn-outline btn-sm" id="printTaStudentsBtn" hidden>Print Students</button>
-          </div>
-        </div>
-        <div id="stuList"></div>
-      </section>
-
-      <!-- 2. Attendance -->
-      <section class="admin-card ta-section-card" id="attSection" hidden>
-        <div class="ta-section-head">
-          <h2>Attendance</h2>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <a href="admin-attendance.html" class="btn btn-primary btn-sm">Open Full Attendance Console</a>
-            <button type="button" class="btn btn-outline btn-sm" id="printTaAttBtn" hidden>Print Attendance</button>
-          </div>
-        </div>
-        <div class="ta-grid-form">
-          <input id="sesTitle" class="admin-input" placeholder="Session title" maxlength="120">
-          <input id="sesClass" class="admin-input" placeholder="Class (e.g. Class A)" value="Class A" maxlength="40">
-          <input id="sesWeek" class="admin-input" placeholder="Week (e.g. Week 1)" value="Week 1" maxlength="40">
-          <label style="font-size:12px; color:var(--text-light);">Duration (mins)<input id="sesMins" class="admin-input" type="number" value="30" min="5" max="240"></label>
-          <label style="font-size:12px; color:var(--text-light);">Radius (m)<input id="sesRadius" class="admin-input" type="number" value="30" min="10" max="500"></label>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-          <button type="button" class="btn btn-primary" id="sesOpen">Open Session at My Location</button>
-          <button type="button" class="btn btn-outline" id="sesClose" hidden>Close Session</button>
-        </div>
-        <label style="display:block; font-size:12px; font-weight:700; color:var(--text-light); margin-bottom:10px;">
-          Attendance Session
-          <select id="sesSelect" class="admin-input" style="width:100%; max-width:460px; display:block; margin-top:4px;"></select>
-        </label>
-        <div id="sesAssist"></div>
-        <div id="attList"></div>
-      </section>
-
-      <!-- 3. Results & Course Assessments -->
-      <section class="admin-card ta-section-card" id="resSection" hidden>
-        <div class="ta-section-head">
-          <h2>Results &amp; Course Assessments <small id="resMode" style="font-weight:500;color:var(--text-light);"></small></h2>
-        </div>
-
-        <div class="ta-sub-tabs">
-          <button type="button" class="btn btn-sm btn-primary" data-res-tab="assessments">Course Assessments</button>
-          <button type="button" class="btn btn-sm btn-outline" data-res-tab="mock">Mock Exam Results</button>
-        </div>
-
-        <div id="resAssessPane">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
-            <select id="taAssessSelect" class="admin-input" style="flex:1; min-width:220px; max-width:420px;">
-              <option value="">Loading assessments...</option>
-            </select>
-            <button type="button" class="btn btn-outline btn-sm" id="printTaAssessBtn" hidden>Print Scores</button>
-          </div>
-          <div id="assessMeta" style="font-size:12px; color:var(--text-light); margin-bottom:10px;"></div>
-          <div id="assessScoresList"></div>
-        </div>
-
-        <div id="resMockPane" hidden>
-          <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
-            <button type="button" class="btn btn-outline btn-sm" id="printTaResultsBtn" hidden>Print Mock Results</button>
-          </div>
-          <div id="resList"></div>
-        </div>
-      </section>
-
-      <!-- 4. Materials & Past Questions -->
-      <section class="admin-card ta-section-card" id="matSection" hidden>
-        <div class="ta-section-head">
-          <h2>Post Study Materials &amp; Past Questions</h2>
-        </div>
-        <div class="ta-grid-form">
-          <select id="matCategory" class="admin-input">
-            <option value="Lesson Materials">Lesson Materials</option>
-            <option value="Past Questions">Past Questions</option>
-          </select>
-          <input id="matTitle" class="admin-input" placeholder="Title" maxlength="150">
-          <input id="matFile" class="admin-input" type="file" accept="application/pdf" title="Optional PDF upload">
-          <input id="matUrl" class="admin-input" type="url" placeholder="Or paste HTTPS link (Drive, YouTube, PDF)">
-        </div>
-        <textarea id="matNotes" class="admin-input" rows="3" placeholder="Description / Notes" style="width:100%; margin-bottom:10px;"></textarea>
-        <button type="button" class="btn btn-primary" id="matPost">Post Material</button>
-        <div id="matList" style="margin-top:14px;"></div>
-      </section>
     </main>
   </div>
 
-  <script src="../js/supabase.js?v=7"></script>
-  <script src="../js/app.js?v=13"></script>
-  <script src="../js/attendance-assist.js?v=1"></script>
-  <script src="../js/report-pdf.js?v=3"></script>
-  <script src="../js/print-report.js?v=3"></script>
-  <script src="../js/ta.js?v=5"></script>
+  <script src="../js/supabase.js?v=8"></script>
+  <script src="../js/app.js?v=15"></script>
+  <script src="../js/ta.js?v=7"></script>
   <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');</script>
 </body>
 </html>

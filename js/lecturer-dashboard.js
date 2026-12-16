@@ -47,6 +47,7 @@
     lecMain.style.display = 'block';
     lecMain.innerHTML = `<div style="padding:36px;text-align:center;color:var(--text-light);">Loading Lecturer Dashboard...</div>`;
 
+    const effectiveLecturerId = accessContext.effectiveUserId || accessContext.user.id;
     const assignments = accessContext.assignedCourses || [];
     const assignedSubjectIds = new Set((accessContext.assignedSubjectIds || []).map(String));
     const assignedSubjectNames = new Set((accessContext.assignedSubjectNames || []).map(n => String(n).trim().toLowerCase()));
@@ -57,7 +58,7 @@
       window.supaAttendance ? window.supaAttendance.getAttendanceSessions() : Promise.resolve({ data: [] }),
       window.supaAttendance ? window.supaAttendance.getAllAttendanceSubmissions() : Promise.resolve({ data: [] }),
       window.supaDB.getCourseAssessments(),
-      window.getSupabaseClient().rpc('admin_list_course_assistants', { p_lecturer_id: accessContext.user.id }).catch(() => ({ data: [] }))
+      window.getSupabaseClient().rpc('admin_list_course_assistants', { p_lecturer_id: effectiveLecturerId }).catch(() => ({ data: [] }))
     ]);
     let myTaGrants = (myTaRes && !myTaRes.error && Array.isArray(myTaRes.data)) ? myTaRes.data : [];
 
@@ -378,14 +379,14 @@
         lecCourseOptionsMap.set(cId, item);
       });
       const selfLecturerPayload = {
-        user_id: accessContext.user.id,
+        user_id: effectiveLecturerId,
         full_name: lecName,
         staff_id: staffId,
         title: (accessContext.lecturerProfile && accessContext.lecturerProfile.title) || '',
         courses: [...lecCourseOptionsMap.values()]
       };
       const reloadMyTas = async () => {
-        const res = await window.getSupabaseClient().rpc('admin_list_course_assistants', { p_lecturer_id: accessContext.user.id });
+        const res = await window.getSupabaseClient().rpc('admin_list_course_assistants', { p_lecturer_id: effectiveLecturerId });
         if (!res.error && Array.isArray(res.data)) myTaGrants = res.data;
         render();
       };
@@ -393,7 +394,7 @@
         if (!window.openAdminPromoteStudentToTaModal) return;
         window.openAdminPromoteStudentToTaModal(null, {
           preselectedLecturer: selfLecturerPayload,
-          isLecturerSelf: true,
+          isLecturerSelf: !accessContext.isAdminPreview,
           onSaved: reloadMyTas
         });
       });
@@ -408,7 +409,7 @@
             index_number: g.index_number
           }, {
             preselectedLecturer: selfLecturerPayload,
-            isLecturerSelf: true,
+            isLecturerSelf: !accessContext.isAdminPreview,
             onSaved: reloadMyTas
           });
         });

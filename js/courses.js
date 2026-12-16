@@ -174,11 +174,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function loadStudentCourses() {
     try {
       if (client && user && user.id !== 'demo-student-id') {
+        const preview = typeof window.getAdminPreview === 'function' ? window.getAdminPreview() : null;
+        const targetStuId = (preview && preview.role === 'student' && preview.targetId) ? preview.targetId : user.id;
         const { data, error } = await client.from('student_course_preferences')
-          .select('subject_id').eq('user_id', user.id);
+          .select('subject_id').eq('user_id', targetStuId);
         if (!error && data) {
           selectedCourseIds = new Set(data.map(p => p.subject_id));
-          localStorage.setItem('preptrack_selected_courses', JSON.stringify(Array.from(selectedCourseIds)));
+          if (targetStuId === user.id) {
+            localStorage.setItem('preptrack_selected_courses', JSON.stringify(Array.from(selectedCourseIds)));
+          }
           return;
         }
       }

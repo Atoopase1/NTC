@@ -8,39 +8,47 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Protect route: Quick local check first (for performance), then verify with server
   const quickCheck = localStorage.getItem('preptrack_is_admin') || localStorage.getItem('ntc_is_admin');
-  if (quickCheck !== 'true') {
+  const quickTa = localStorage.getItem('preptrack_is_ta') === 'true' || localStorage.getItem('ntc_is_ta') === 'true';
+  if (quickCheck !== 'true' && !quickTa) {
     window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
     return;
   }
 
-  // Server-side verification (non-blocking, runs async)
-  (async () => {
+  let isScopedTA = false;
+  let taUserId = null;
+  let taAllowedSubjectNames = new Set();
+
+  if (window.supaAuth && typeof window.supaAuth.getUserAccessContext === 'function') {
     try {
-      const client = window.getSupabaseClient ? window.getSupabaseClient() : (window.supabaseClient || null);
-      if (!client) return;
-      const { data: { user } } = await client.auth.getUser();
-      if (!user) {
-        localStorage.removeItem('preptrack_is_admin');
-        localStorage.removeItem('ntc_is_admin');
+      const accessContext = await window.supaAuth.getUserAccessContext();
+      if (!accessContext.user || accessContext.isBlocked || accessContext.isSuspended) {
         window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('login.html') : 'login.html');
         return;
       }
-      if (user.email === 'atoopase@gmail.com') return;
-      const { data: profile } = await client.from('profiles').select('role, blocked_until').eq('id', user.id).single();
-      if (!profile || profile.role !== 'admin') {
+      const taMatCourses = (accessContext.taCourses || []).filter(c => c.can_post_materials);
+      if (accessContext.isSuperAdmin || accessContext.isAdmin) {
+        isScopedTA = false;
+      } else if (accessContext.isTA && taMatCourses.length > 0) {
+        isScopedTA = true;
+        taUserId = accessContext.effectiveUserId || accessContext.user.id;
+        taAllowedSubjectNames = new Set(taMatCourses.map(c => String(c.subject_name || '').trim().toLowerCase()));
+        const subjTabBtn = document.querySelector('.admin-tab[data-tab="manage-subjects"]');
+        if (subjTabBtn) subjTabBtn.style.display = 'none';
+        const lecNames = [...new Set(taMatCourses.map(c => c.lecturer_name).filter(Boolean))];
+        const subEl = document.querySelector('.admin-header-title p');
+        if (subEl) {
+          subEl.textContent = lecNames.length
+            ? `TA Materials Manager — Serving ${lecNames.join(', ')} (assigned courses only).`
+            : 'TA Materials Manager — Post and manage resources for your granted courses only.';
+        }
+      } else {
         localStorage.removeItem('preptrack_is_admin');
         localStorage.removeItem('ntc_is_admin');
         window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('dashboard.html') : 'dashboard.html');
         return;
       }
-      if (profile.blocked_until && new Date(profile.blocked_until) > new Date()) {
-        localStorage.removeItem('preptrack_is_admin');
-        localStorage.removeItem('ntc_is_admin');
-        window.location.href = (window.getAppPageUrl ? window.getAppPageUrl('login.html') : 'login.html');
-        return;
-      }
-    } catch (e) { console.warn('Admin verification error:', e); }
-  })();
+    } catch (e) { console.warn('Access verification error:', e); }
+  }
 
   if (window.pdfjsLib && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -81,9 +89,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ─── Subjects ────────────────────────────────────────────────────────────────
   const loadSubjects = async () => {
-    const subjects = await window.supaDB.getSubjects();
-    renderSubjectsTable(Array.isArray(subjects) ? subjects : []);
-    populateTopicDropdowns(Array.isArray(subjects) ? subjects : []);
+    let subjects = await window.supaDB.getSubjects();
+    subjects = Array.isArray(subjects) ? subjects : [];
+    if (isScopedTA) {
+      subjects = subjects.filter(s => taAllowedSubjectNames.has(String(s.name || '').trim().toLowerCase()));
+    }
+    renderSubjectsTable(subjects);
+    populateTopicDropdowns(subjects);
   };
 
   const renderSubjectsTable = (subjects) => {
@@ -214,7 +226,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align:center;color:var(--danger);">Failed to load ${itemLabelPlural}.</td></tr>`;
       return;
     }
-    allLoadedRows = data;
+    allLoadedRows = isScopedTA
+      ? data.filter(l => taAllowedSubjectNames.has(String(l.subject || l.topic || '').trim().toLowerCase()))
+      : data;
     renderFilteredManageTable();
   };
 
@@ -254,6 +268,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         : (l.media_url || `${studentPage}?post=${encodeURIComponent(l.id)}`);
       const toggleTitle = itemStatus === 'draft' ? 'Publish now' : 'Move to Draft';
 
+      const canModifyRow = !isScopedTA || !taUserId || String(l.created_by || '') === String(taUserId);
       return `
         <tr>
           <td><strong>${escapeHtml(l.subject || '—')}</strong></td>
@@ -269,6 +284,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td>
             <div class="table-actions">
               ${previewHref ? `<a href="${escapeHtml(previewHref)}" target="_blank" rel="noopener" class="btn-icon" title="Preview"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>` : ''}
+              ${canModifyRow ? `
               <button class="btn-icon toggle-status" data-id="${escapeHtml(l.id)}" data-status="${itemStatus}" title="${toggleTitle}">
                 ${itemStatus === 'draft'
                   ? '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
@@ -279,7 +295,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               </button>
               <button class="btn-icon delete" data-id="${escapeHtml(l.id)}" title="Delete">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-              </button>
+              </button>` : ''}
             </div>
           </td>
         </tr>

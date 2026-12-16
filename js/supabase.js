@@ -96,12 +96,67 @@ function getAppPageUrl(pageFileName) {
 }
 window.getAppPageUrl = getAppPageUrl;
 
+window.getAdminPreview = function () {
+  try {
+    const raw = localStorage.getItem('preptrack_admin_preview');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !['lecturer', 'ta', 'student'].includes(parsed.role)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+window.setAdminPreview = function (preview) {
+  if (!preview || !['lecturer', 'ta', 'student'].includes(preview.role)) return;
+  const currentFile = window.location.pathname.split('/').pop() || 'admin-users.html';
+  const prevExisting = window.getAdminPreview();
+  const returnUrl = preview.returnUrl
+    || (prevExisting && prevExisting.returnUrl)
+    || (currentFile.startsWith('admin-') ? currentFile : 'admin-users.html');
+  const clean = {
+    role: preview.role,
+    targetId: preview.targetId || null,
+    targetName: preview.targetName || '',
+    targetEmail: preview.targetEmail || '',
+    returnUrl
+  };
+  localStorage.setItem('preptrack_admin_preview', JSON.stringify(clean));
+  localStorage.setItem('preptrack_view_mode', clean.role);
+  localStorage.setItem('ntc_view_mode', clean.role);
+  if (clean.role === 'ta') {
+    window.location.href = getAppPageUrl('ta.html');
+  } else {
+    window.location.href = getAppPageUrl('dashboard.html');
+  }
+};
+
+window.clearAdminPreview = function ({ redirect = true } = {}) {
+  const prev = window.getAdminPreview();
+  localStorage.removeItem('preptrack_admin_preview');
+  localStorage.setItem('preptrack_view_mode', 'admin');
+  localStorage.setItem('ntc_view_mode', 'admin');
+  if (redirect) {
+    const isSuper = (localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email')) === 'atoopase@gmail.com';
+    const fallback = isSuper ? 'admin-users.html' : 'admin-lessons.html';
+    window.location.href = getAppPageUrl((prev && prev.returnUrl && prev.returnUrl.startsWith('admin-')) ? prev.returnUrl : fallback);
+  }
+};
+
+window.getEffectiveUserId = function (accessContext, fallbackUserId) {
+  if (accessContext && accessContext.effectiveUserId) return accessContext.effectiveUserId;
+  if (accessContext && accessContext.user && accessContext.user.id) return accessContext.user.id;
+  return fallbackUserId || null;
+};
+
 /**
  * Logout user
  */
 async function signOut() {
   if (!supabaseClient) return;
   await supabaseClient.auth.signOut();
+  localStorage.removeItem('preptrack_admin_preview');
   localStorage.removeItem('preptrack_is_admin');
   localStorage.removeItem('ntc_is_admin');
   localStorage.removeItem('preptrack_is_lecturer');
@@ -164,6 +219,12 @@ async function getUserAccessContext() {
     isAdmin: false,
     isLecturer: false,
     isTA: false,
+    realIsSuperAdmin: false,
+    realIsAdmin: false,
+    isAdminPreview: false,
+    previewRole: null,
+    previewTarget: null,
+    effectiveUserId: null,
     isBlocked: false,
     isSuspended: false,
     permissions: [],
@@ -173,6 +234,128 @@ async function getUserAccessContext() {
     assignedSubjectNames: [],
     taCourses: []
   };
+
+  async function applyAdminPreview(baseCtx) {
+    const preview = typeof window.getAdminPreview === 'function' ? window.getAdminPreview() : null;
+    if (!preview) {
+      return {
+        ...baseCtx,
+        realIsSuperAdmin: baseCtx.isSuperAdmin,
+        realIsAdmin: baseCtx.isAdmin,
+        isAdminPreview: false,
+        effectiveUserId: baseCtx.user ? baseCtx.user.id : null
+      };
+    }
+
+    const previewMeta = {
+      realIsSuperAdmin: baseCtx.isSuperAdmin,
+      realIsAdmin: baseCtx.isAdmin,
+      isAdminPreview: true,
+      previewRole: preview.role,
+      previewTarget: preview.targetId ? {
+        id: preview.targetId,
+        name: preview.targetName || '',
+        email: preview.targetEmail || ''
+      } : null,
+      effectiveUserId: preview.targetId || (baseCtx.user ? baseCtx.user.id : null)
+    };
+
+    if (preview.role === 'lecturer' && preview.targetId) {
+      let lecturerProfile = {
+        user_id: preview.targetId,
+        full_name: preview.targetName || 'Lecturer',
+        email: preview.targetEmail || '',
+        staff_id: '',
+        title: ''
+      };
+      let assignedCourses = [];
+      try {
+        const { data, error } = await supabaseClient.rpc('admin_list_lecturers_and_courses');
+        if (!error && Array.isArray(data)) {
+          const rows = data.filter(r => String(r.lecturer_user_id) === String(preview.targetId));
+          if (rows[0]) {
+            lecturerProfile = {
+              user_id: preview.targetId,
+              full_name: rows[0].full_name || lecturerProfile.full_name,
+              email: rows[0].email || lecturerProfile.email,
+              staff_id: rows[0].staff_id || '',
+              title: rows[0].title || ''
+            };
+          }
+          assignedCourses = rows.filter(r => r.subject_id).map(r => ({
+            lecturer_user_id: preview.targetId,
+            subject_id: r.subject_id,
+            programme: r.programme || 'General',
+            academic_level: r.academic_level || 'All Levels',
+            semester: r.semester || 'Semester 1',
+            academic_year: r.academic_year || '2025/2026',
+            is_active: true,
+            subjects: {
+              id: r.subject_id,
+              name: r.subject_name,
+              course_code: r.course_code || '',
+              programme: r.programme || 'General',
+              academic_level: r.academic_level || 'All Levels'
+            }
+          }));
+        }
+      } catch (e) {}
+      const assignedSubjectIds = Array.from(new Set(assignedCourses.map(a => a.subject_id).filter(Boolean)));
+      const assignedSubjectNames = Array.from(new Set(assignedCourses.map(a => a.subjects && a.subjects.name).filter(Boolean)));
+      return {
+        ...empty,
+        user: baseCtx.user,
+        profile: { ...(baseCtx.profile || {}), full_name: lecturerProfile.full_name },
+        role: 'lecturer',
+        isLecturer: true,
+        lecturerProfile,
+        assignedCourses,
+        assignedSubjectIds,
+        assignedSubjectNames,
+        ...previewMeta
+      };
+    }
+
+    if (preview.role === 'ta' && preview.targetId) {
+      let taCourses = [];
+      try {
+        const { data, error } = await supabaseClient.rpc('admin_list_course_assistants', { p_lecturer_id: null });
+        if (!error && Array.isArray(data)) {
+          taCourses = data
+            .filter(r => String(r.student_id) === String(preview.targetId))
+            .map(r => ({
+              subject_id: r.subject_id,
+              subject_name: r.subject_name,
+              course_code: r.course_code || '',
+              lecturer_id: r.lecturer_id || null,
+              lecturer_name: r.lecturer_name || '',
+              can_view_students: r.can_view_students !== false,
+              can_take_attendance: !!r.can_take_attendance,
+              can_view_results: r.can_view_results !== false || !!r.can_edit_results,
+              can_edit_results: !!r.can_edit_results,
+              can_post_materials: !!r.can_post_materials
+            }));
+        }
+      } catch (e) {}
+      return {
+        ...empty,
+        user: baseCtx.user,
+        profile: baseCtx.profile,
+        role: 'student',
+        isTA: taCourses.length > 0,
+        taCourses,
+        ...previewMeta
+      };
+    }
+
+    return {
+      ...empty,
+      user: baseCtx.user,
+      profile: baseCtx.profile,
+      role: 'student',
+      ...previewMeta
+    };
+  }
 
   if (!supabaseClient) return empty;
   try {
@@ -187,7 +370,7 @@ async function getUserAccessContext() {
 
     const isBlocked = !!(profile && profile.blocked_until && new Date(profile.blocked_until) > new Date());
     if (user.email === SUPER_ADMIN_EMAIL) {
-      return {
+      return await applyAdminPreview({
         ...empty,
         user,
         profile,
@@ -195,18 +378,18 @@ async function getUserAccessContext() {
         isSuperAdmin: true,
         isAdmin: true,
         permissions: ['manage_students', 'manage_courses', 'manage_lessons', 'manage_past_questions', 'manage_exams', 'manage_attendance', 'view_results', 'manage_admins', 'manage_lecturers']
-      };
+      });
     }
 
     if (profile && profile.role === 'admin' && !isBlocked) {
-      return {
+      return await applyAdminPreview({
         ...empty,
         user,
         profile,
         role: 'admin',
         isAdmin: true,
         permissions: Array.isArray(profile.admin_permissions) ? profile.admin_permissions : []
-      };
+      });
     }
 
     if (profile && profile.role === 'lecturer') {
@@ -275,6 +458,7 @@ async function getUserAccessContext() {
 }
 
 async function checkAdminAndRedirect(userEmail) {
+  localStorage.removeItem('preptrack_admin_preview');
   const ADMIN_EMAIL = 'atoopase@gmail.com';
   let resolvedRole = 'student';
   let isTaAccount = false;

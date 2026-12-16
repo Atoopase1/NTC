@@ -198,10 +198,11 @@
         const email = localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email');
         const role = localStorage.getItem('preptrack_user_role');
         const isLecturer = role === 'lecturer' || localStorage.getItem('preptrack_is_lecturer') === 'true';
+        const isTaLocal = localStorage.getItem('preptrack_is_ta') === 'true' || localStorage.getItem('ntc_is_ta') === 'true';
         if (email === 'atoopase@gmail.com') {
           document.getElementById('superAdminLink').style.display = 'flex';
-        } else if (isLecturer) {
-          // Lecturer access validated asynchronously in admin-exams.js
+        } else if (isLecturer || isTaLocal) {
+          // Lecturer / TA access validated asynchronously in admin-exams.js
         } else {
           try {
             const perms = JSON.parse((localStorage.getItem('preptrack_admin_permissions') || localStorage.getItem('ntc_admin_permissions')) || '[]');
@@ -471,12 +472,12 @@
     </div>
   </div>
 
-  <script src="../js/supabase.js"></script>
-  <script src="../js/app.js?v=11"></script>
+  <script src="../js/supabase.js?v=8"></script>
+  <script src="../js/app.js?v=15"></script>
   <script src="../js/dashboard.js"></script>
   <script src="../js/report-pdf.js?v=3"></script>
   <script src="../js/print-report.js?v=3"></script>
-  <script src="../js/admin-exams.js?v=4"></script>
+  <script src="../js/admin-exams.js?v=6"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

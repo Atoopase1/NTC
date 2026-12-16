@@ -41,10 +41,12 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
           const user = await window.supaAuth.getCurrentUser();
           if (user) {
+            const preview = typeof window.getAdminPreview === 'function' ? window.getAdminPreview() : null;
+            const targetStuId = (preview && preview.role === 'student' && preview.targetId) ? preview.targetId : user.id;
             const { data: prefs, error: prefErr } = await client
               .from('student_course_preferences')
               .select('subject_id')
-              .eq('user_id', user.id);
+              .eq('user_id', targetStuId);
 
             if (!prefErr && prefs && prefs.length > 0) {
               hasCustomPreferences = true;
@@ -75,17 +77,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.supaDB && window.supaDB.getExamHistory && window.supaAuth && window.supaAuth.getCurrentUser) {
       const user = await window.supaAuth.getCurrentUser();
       if (user) {
-        // Check if user is blocked
-        const profile = window.supaDB.getProfile ? await window.supaDB.getProfile(user.id) : null;
-        if (profile && profile.blocked_until && new Date(profile.blocked_until) > new Date()) {
-          const until = new Date(profile.blocked_until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-          if (window.supaAuth.signOut) await window.supaAuth.signOut();
-          localStorage.setItem('preptrack_blocked_until', until);
-          localStorage.setItem('ntc_blocked_until', until); localStorage.setItem('preptrack_blocked_until', until);
-          window.location.href = 'login.html';
-          return;
+        const preview = typeof window.getAdminPreview === 'function' ? window.getAdminPreview() : null;
+        const isPreviewStudent = Boolean(preview && preview.role === 'student' && preview.targetId);
+        const targetStuId = isPreviewStudent ? preview.targetId : user.id;
+        // Check if user is blocked (skip signOut when an admin is previewing another student)
+        if (!isPreviewStudent) {
+          const profile = window.supaDB.getProfile ? await window.supaDB.getProfile(user.id) : null;
+          if (profile && profile.blocked_until && new Date(profile.blocked_until) > new Date()) {
+            const until = new Date(profile.blocked_until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+            if (window.supaAuth.signOut) await window.supaAuth.signOut();
+            localStorage.setItem('preptrack_blocked_until', until);
+            localStorage.setItem('ntc_blocked_until', until); localStorage.setItem('preptrack_blocked_until', until);
+            window.location.href = 'login.html';
+            return;
+          }
         }
-        history = await window.supaDB.getExamHistory(user.id);
+        history = await window.supaDB.getExamHistory(targetStuId);
       }
     }
 

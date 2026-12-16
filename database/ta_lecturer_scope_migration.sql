@@ -100,6 +100,38 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
   );
 $$;
 
+-- Shared/Admin course-record continuity helper for TAs:
+-- Allows the TA's served lecturer's records, the TA's own records, legacy/unassigned
+-- records, and shared records created by any Admin / Super Admin on the same course,
+-- while still isolating records created strictly by a different active non-admin lecturer.
+CREATE OR REPLACE FUNCTION public.ta_owner_matches_served_lecturer(
+  p_lecturer_id uuid,
+  p_created_by uuid,
+  p_served_lecturer_id uuid,
+  p_ta_user_id uuid DEFAULT auth.uid()
+)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT
+    p_served_lecturer_id IS NULL
+    OR (p_lecturer_id IS NULL AND p_created_by IS NULL)
+    OR p_lecturer_id = p_served_lecturer_id
+    OR p_lecturer_id = COALESCE(p_ta_user_id, auth.uid())
+    OR (p_lecturer_id IS NULL AND p_created_by IN (p_served_lecturer_id, COALESCE(p_ta_user_id, auth.uid())))
+    OR EXISTS (
+      SELECT 1 FROM public.profiles ap
+      WHERE ap.id IN (p_lecturer_id, p_created_by)
+        AND (ap.role = 'admin' OR lower(COALESCE(ap.email, '')) = 'atoopase@gmail.com')
+    )
+    OR (
+      COALESCE(p_lecturer_id, p_created_by) IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM public.lecturer_profiles lp
+        WHERE lp.user_id = COALESCE(p_lecturer_id, p_created_by)
+          AND lp.is_active = true
+      )
+    );
+$$;
+
 
 -- ── 3. Admin / Lecturer discovery & management RPCs ───────────────────────────
 
@@ -407,12 +439,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     ON ca.student_id = auth.uid() AND ca.subject_id = p_subject_id
   WHERE public.ta_can(p_subject_id, 'attendance')
     AND public.session_subject_id(a.subject_id, a.subject) = p_subject_id
-    AND (
-      ca.lecturer_id IS NULL
-      OR a.lecturer_id IS NULL
-      OR a.lecturer_id = ca.lecturer_id
-      OR a.created_by IN (ca.lecturer_id, auth.uid())
-    )
+    AND public.ta_owner_matches_served_lecturer(a.lecturer_id, a.created_by, ca.lecturer_id, auth.uid())
   ORDER BY a.start_time DESC
   LIMIT 40;
 $$;
@@ -462,7 +489,7 @@ BEGIN
       SELECT 1 FROM public.course_assistants ca
       WHERE ca.student_id = auth.uid()
         AND ca.subject_id = public.session_subject_id(a.subject_id, a.subject)
-        AND (ca.lecturer_id IS NULL OR a.lecturer_id IS NULL OR a.lecturer_id = ca.lecturer_id OR a.created_by IN (ca.lecturer_id, auth.uid()))
+        AND public.ta_owner_matches_served_lecturer(a.lecturer_id, a.created_by, ca.lecturer_id, auth.uid())
     );
   IF NOT FOUND THEN RAISE EXCEPTION 'Session not found or not allowed'; END IF;
 END $$;
@@ -481,7 +508,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
             SELECT 1 FROM public.course_assistants ca
             WHERE ca.student_id = auth.uid()
               AND ca.subject_id = public.session_subject_id(a.subject_id, a.subject)
-              AND (ca.lecturer_id IS NULL OR a.lecturer_id IS NULL OR a.lecturer_id = ca.lecturer_id OR a.created_by IN (ca.lecturer_id, auth.uid()))
+              AND public.ta_owner_matches_served_lecturer(a.lecturer_id, a.created_by, ca.lecturer_id, auth.uid())
           )
         )
       )
@@ -540,7 +567,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     ON ca.student_id = auth.uid() AND ca.subject_id = p_subject_id
   WHERE ca_tbl.subject_id = p_subject_id
     AND public.ta_can(p_subject_id, 'results_view')
-    AND (ca.lecturer_id IS NULL OR ca_tbl.lecturer_id IS NULL OR ca_tbl.lecturer_id = ca.lecturer_id)
+    AND public.ta_owner_matches_served_lecturer(ca_tbl.lecturer_id, NULL, ca.lecturer_id, auth.uid())
   ORDER BY ca_tbl.assessment_date DESC, ca_tbl.created_at DESC;
 $$;
 
@@ -575,7 +602,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     ON sas.assessment_id = a.id AND sas.student_id = p.id
   WHERE a.id = p_assessment_id
     AND public.ta_can(a.subject_id, 'results_view')
-    AND (ca.lecturer_id IS NULL OR a.lecturer_id IS NULL OR a.lecturer_id = ca.lecturer_id)
+    AND public.ta_owner_matches_served_lecturer(a.lecturer_id, NULL, ca.lecturer_id, auth.uid())
   ORDER BY p.full_name;
 $$;
 
@@ -596,7 +623,7 @@ BEGIN
   WHERE student_id = auth.uid() AND subject_id = v_assess.subject_id;
 
   IF NOT public.ta_can(v_assess.subject_id, 'results')
-     OR (v_ca.lecturer_id IS NOT NULL AND v_assess.lecturer_id IS NOT NULL AND v_assess.lecturer_id <> v_ca.lecturer_id) THEN
+     OR NOT public.ta_owner_matches_served_lecturer(v_assess.lecturer_id, NULL, v_ca.lecturer_id, auth.uid()) THEN
     RAISE EXCEPTION 'You are not allowed to edit scores for this assessment';
   END IF;
 
@@ -700,13 +727,40 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
     WHERE ca.student_id = auth.uid()
       AND ca.subject_id = public.session_subject_id(p_subject_id, p_subject)
       AND public.ta_can(ca.subject_id, 'attendance')
-      AND (
-        ca.lecturer_id IS NULL
-        OR p_lecturer_id IS NULL
-        OR p_lecturer_id = ca.lecturer_id
-        OR p_created_by IN (ca.lecturer_id, auth.uid())
-      )
+      AND public.ta_owner_matches_served_lecturer(p_lecturer_id, p_created_by, ca.lecturer_id, auth.uid())
   );
+$$;
+
+CREATE OR REPLACE FUNCTION public.ta_accessible_session_ids(p_ta_user_id uuid DEFAULT auth.uid())
+RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT DISTINCT a.id
+  FROM public.attendance_sessions a
+  JOIN public.course_assistants ca
+    ON ca.student_id = COALESCE(p_ta_user_id, auth.uid())
+   AND ca.subject_id = public.session_subject_id(a.subject_id, a.subject)
+  WHERE (
+    COALESCE(p_ta_user_id, auth.uid()) = auth.uid()
+    OR public.is_super_admin()
+    OR public.is_active_admin()
+  )
+    AND ca.can_take_attendance = true
+    AND public.ta_owner_matches_served_lecturer(a.lecturer_id, a.created_by, ca.lecturer_id, COALESCE(p_ta_user_id, auth.uid()));
+$$;
+
+CREATE OR REPLACE FUNCTION public.ta_accessible_assessment_ids(p_ta_user_id uuid DEFAULT auth.uid())
+RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT DISTINCT a.id
+  FROM public.course_assessments a
+  JOIN public.course_assistants ca
+    ON ca.student_id = COALESCE(p_ta_user_id, auth.uid())
+   AND ca.subject_id = public.session_subject_id(a.subject_id, a.subject_name)
+  WHERE (
+    COALESCE(p_ta_user_id, auth.uid()) = auth.uid()
+    OR public.is_super_admin()
+    OR public.is_active_admin()
+  )
+    AND (ca.can_view_results = true OR ca.can_edit_results = true)
+    AND public.ta_owner_matches_served_lecturer(a.lecturer_id, NULL, ca.lecturer_id, COALESCE(p_ta_user_id, auth.uid()));
 $$;
 
 CREATE OR REPLACE FUNCTION public.ta_can_view_student_row(p_student_id uuid)
@@ -716,7 +770,16 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
     FROM public.course_assistants ca
     WHERE ca.student_id = auth.uid()
       AND public.ta_can(ca.subject_id, 'students_or_staff')
-      AND public.student_in_course(p_student_id, ca.subject_id)
+      AND (
+        public.student_in_course(p_student_id, ca.subject_id)
+        OR EXISTS (
+          SELECT 1
+          FROM public.attendance_submissions sub
+          JOIN public.attendance_sessions s ON s.id = sub.session_id
+          WHERE sub.user_id = p_student_id
+            AND public.session_subject_id(COALESCE(sub.course_id, s.subject_id), s.subject) = ca.subject_id
+        )
+      )
   );
 $$;
 
@@ -932,6 +995,352 @@ BEGIN
 END $$;
 
 
+-- ── 8c. Course Assessments, Scheduled Exams, Results & Materials parity for TAs ─
+
+CREATE OR REPLACE FUNCTION public.ta_can_manage_assessment_row(
+  p_subject_id uuid,
+  p_subject_name text,
+  p_lecturer_id uuid,
+  p_perm text
+)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.course_assistants ca
+    WHERE ca.student_id = auth.uid()
+      AND ca.subject_id = public.session_subject_id(p_subject_id, p_subject_name)
+      AND public.ta_can(ca.subject_id, p_perm)
+      AND public.ta_owner_matches_served_lecturer(p_lecturer_id, NULL, ca.lecturer_id, auth.uid())
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.ta_stamp_assessment_defaults()
+RETURNS trigger AS $$
+DECLARE
+  v_sid uuid;
+  v_lec uuid;
+BEGIN
+  IF NOT (public.is_super_admin() OR public.is_active_admin() OR public.is_active_lecturer()) THEN
+    v_sid := public.session_subject_id(NEW.subject_id, NEW.subject_name);
+    IF v_sid IS NOT NULL AND public.ta_can(v_sid, 'results') THEN
+      SELECT ca.lecturer_id INTO v_lec
+      FROM public.course_assistants ca
+      WHERE ca.student_id = auth.uid() AND ca.subject_id = v_sid
+      LIMIT 1;
+      NEW.subject_id := COALESCE(NEW.subject_id, v_sid);
+      IF v_lec IS NOT NULL THEN
+        NEW.lecturer_id := v_lec;
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+DROP TRIGGER IF EXISTS trg_ta_stamp_assessment_defaults ON public.course_assessments;
+CREATE TRIGGER trg_ta_stamp_assessment_defaults
+  BEFORE INSERT ON public.course_assessments
+  FOR EACH ROW EXECUTE FUNCTION public.ta_stamp_assessment_defaults();
+
+DROP POLICY IF EXISTS "course_assessments_select_scoped" ON public.course_assessments;
+CREATE POLICY "course_assessments_select_scoped"
+  ON public.course_assessments FOR SELECT
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject_name))
+    OR public.ta_can_manage_assessment_row(subject_id, subject_name, lecturer_id, 'results_view')
+    OR (
+      is_published = true
+      AND EXISTS (
+        SELECT 1 FROM public.student_course_preferences scp
+        WHERE scp.user_id = auth.uid()
+          AND scp.subject_id = course_assessments.subject_id
+          AND COALESCE(scp.enrollment_status, 'active') = 'active'
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "course_assessments_insert_scoped" ON public.course_assessments;
+CREATE POLICY "course_assessments_insert_scoped"
+  ON public.course_assessments FOR INSERT
+  WITH CHECK (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject_name))
+    OR public.ta_can(public.session_subject_id(subject_id, subject_name), 'results')
+  );
+
+DROP POLICY IF EXISTS "course_assessments_update_scoped" ON public.course_assessments;
+CREATE POLICY "course_assessments_update_scoped"
+  ON public.course_assessments FOR UPDATE
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject_name) AND is_finalized = false)
+    OR (public.ta_can_manage_assessment_row(subject_id, subject_name, lecturer_id, 'results') AND is_finalized = false)
+  )
+  WITH CHECK (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject_name))
+    OR public.ta_can_manage_assessment_row(subject_id, subject_name, lecturer_id, 'results')
+  );
+
+DROP POLICY IF EXISTS "course_assessments_delete_scoped" ON public.course_assessments;
+CREATE POLICY "course_assessments_delete_scoped"
+  ON public.course_assessments FOR DELETE
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject_name) AND is_finalized = false)
+    OR (public.ta_can_manage_assessment_row(subject_id, subject_name, lecturer_id, 'results') AND is_finalized = false)
+  );
+
+-- Extend student_assessment_scores for TAs (never own score, never finalized)
+DROP POLICY IF EXISTS "sas_select_scoped" ON public.student_assessment_scores;
+CREATE POLICY "sas_select_scoped"
+  ON public.student_assessment_scores FOR SELECT
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (
+      public.is_active_lecturer()
+      AND EXISTS (
+        SELECT 1 FROM public.course_assessments ca
+        WHERE ca.id = assessment_id AND public.lecturer_has_course(ca.subject_id, ca.subject_name)
+      )
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.course_assessments ca
+      WHERE ca.id = assessment_id
+        AND public.ta_can_manage_assessment_row(ca.subject_id, ca.subject_name, ca.lecturer_id, 'results_view')
+    )
+    OR (
+      auth.uid() = student_id
+      AND EXISTS (
+        SELECT 1 FROM public.course_assessments ca
+        WHERE ca.id = assessment_id AND ca.is_published = true
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "sas_insert_scoped" ON public.student_assessment_scores;
+CREATE POLICY "sas_insert_scoped"
+  ON public.student_assessment_scores FOR INSERT
+  WITH CHECK (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (
+      public.is_active_lecturer()
+      AND EXISTS (
+        SELECT 1 FROM public.course_assessments ca
+        WHERE ca.id = assessment_id AND ca.is_finalized = false
+          AND public.lecturer_has_course(ca.subject_id, ca.subject_name)
+      )
+    )
+    OR (
+      student_id IS DISTINCT FROM auth.uid()
+      AND EXISTS (
+        SELECT 1 FROM public.course_assessments ca
+        WHERE ca.id = assessment_id AND ca.is_finalized = false
+          AND public.ta_can_manage_assessment_row(ca.subject_id, ca.subject_name, ca.lecturer_id, 'results')
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "sas_update_scoped" ON public.student_assessment_scores;
+CREATE POLICY "sas_update_scoped"
+  ON public.student_assessment_scores FOR UPDATE
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (
+      public.is_active_lecturer()
+      AND is_finalized = false
+      AND EXISTS (
+        SELECT 1 FROM public.course_assessments ca
+        WHERE ca.id = assessment_id AND ca.is_finalized = false
+          AND public.lecturer_has_course(ca.subject_id, ca.subject_name)
+      )
+    )
+    OR (
+      student_id IS DISTINCT FROM auth.uid()
+      AND is_finalized = false
+      AND EXISTS (
+        SELECT 1 FROM public.course_assessments ca
+        WHERE ca.id = assessment_id AND ca.is_finalized = false
+          AND public.ta_can_manage_assessment_row(ca.subject_id, ca.subject_name, ca.lecturer_id, 'results')
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "sas_delete_scoped" ON public.student_assessment_scores;
+CREATE POLICY "sas_delete_scoped"
+  ON public.student_assessment_scores FOR DELETE
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (
+      public.is_active_lecturer()
+      AND is_finalized = false
+      AND EXISTS (
+        SELECT 1 FROM public.course_assessments ca
+        WHERE ca.id = assessment_id AND ca.is_finalized = false
+          AND public.lecturer_has_course(ca.subject_id, ca.subject_name)
+      )
+    )
+    OR (
+      student_id IS DISTINCT FROM auth.uid()
+      AND is_finalized = false
+      AND EXISTS (
+        SELECT 1 FROM public.course_assessments ca
+        WHERE ca.id = assessment_id AND ca.is_finalized = false
+          AND public.ta_can_manage_assessment_row(ca.subject_id, ca.subject_name, ca.lecturer_id, 'results')
+      )
+    )
+  );
+
+-- Scheduled Exams & Mock Exam Results for TAs
+CREATE OR REPLACE FUNCTION public.ta_stamp_exam_defaults()
+RETURNS trigger AS $$
+BEGIN
+  IF NEW.subject_id IS NULL AND NEW.subject IS NOT NULL THEN
+    NEW.subject_id := public.session_subject_id(NULL, NEW.subject);
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+DROP TRIGGER IF EXISTS trg_ta_stamp_exam_defaults ON public.scheduled_exams;
+CREATE TRIGGER trg_ta_stamp_exam_defaults
+  BEFORE INSERT ON public.scheduled_exams
+  FOR EACH ROW EXECUTE FUNCTION public.ta_stamp_exam_defaults();
+
+DROP POLICY IF EXISTS "scheduled_exams_insert_scoped" ON public.scheduled_exams;
+CREATE POLICY "scheduled_exams_insert_scoped"
+  ON public.scheduled_exams FOR INSERT
+  WITH CHECK (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject))
+    OR public.ta_can(public.session_subject_id(subject_id, subject), 'results')
+  );
+
+DROP POLICY IF EXISTS "scheduled_exams_update_scoped" ON public.scheduled_exams;
+CREATE POLICY "scheduled_exams_update_scoped"
+  ON public.scheduled_exams FOR UPDATE
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject))
+    OR public.ta_can(public.session_subject_id(subject_id, subject), 'results')
+  );
+
+DROP POLICY IF EXISTS "scheduled_exams_delete_scoped" ON public.scheduled_exams;
+CREATE POLICY "scheduled_exams_delete_scoped"
+  ON public.scheduled_exams FOR DELETE
+  USING (
+    public.is_super_admin()
+    OR public.is_active_admin()
+    OR (public.is_active_lecturer() AND public.lecturer_has_course(subject_id, subject))
+    OR public.ta_can(public.session_subject_id(subject_id, subject), 'results')
+  );
+
+DROP POLICY IF EXISTS "exam_results_select_scoped" ON public.exam_results;
+CREATE POLICY "exam_results_select_scoped"
+  ON public.exam_results FOR SELECT
+  USING (
+    auth.uid() = user_id
+    OR public.is_super_admin()
+    OR public.is_active_admin()
+    OR (
+      public.is_active_lecturer()
+      AND public.lecturer_has_course(NULL, subject)
+      AND public.lecturer_teaches_student(user_id)
+    )
+    OR (
+      public.ta_can(public.session_subject_id(NULL, subject), 'results_view')
+      AND public.ta_can_view_student_row(user_id)
+    )
+  );
+
+-- Lessons, Past Questions & Storage uploads for TAs with can_post_materials
+CREATE OR REPLACE FUNCTION public.ta_stamp_created_by()
+RETURNS trigger AS $$
+BEGIN
+  IF NEW.created_by IS NULL THEN
+    NEW.created_by := auth.uid();
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+DROP TRIGGER IF EXISTS trg_lessons_stamp_created_by ON public.lessons;
+CREATE TRIGGER trg_lessons_stamp_created_by
+  BEFORE INSERT ON public.lessons
+  FOR EACH ROW EXECUTE FUNCTION public.ta_stamp_created_by();
+
+DROP POLICY IF EXISTS "lessons_insert_ta" ON public.lessons;
+CREATE POLICY "lessons_insert_ta"
+  ON public.lessons FOR INSERT
+  WITH CHECK (
+    public.ta_can(public.session_subject_id(NULL, topic), 'materials')
+  );
+
+DROP POLICY IF EXISTS "lessons_update_ta" ON public.lessons;
+CREATE POLICY "lessons_update_ta"
+  ON public.lessons FOR UPDATE
+  USING (
+    created_by = auth.uid()
+    AND public.ta_can(public.session_subject_id(NULL, topic), 'materials')
+  )
+  WITH CHECK (
+    created_by = auth.uid()
+    AND public.ta_can(public.session_subject_id(NULL, topic), 'materials')
+  );
+
+DROP POLICY IF EXISTS "lessons_delete_ta" ON public.lessons;
+CREATE POLICY "lessons_delete_ta"
+  ON public.lessons FOR DELETE
+  USING (
+    created_by = auth.uid()
+    AND public.ta_can(public.session_subject_id(NULL, topic), 'materials')
+  );
+
+DO $$
+BEGIN
+  IF to_regclass('public.past_questions') IS NOT NULL THEN
+    ALTER TABLE public.past_questions
+      ADD COLUMN IF NOT EXISTS created_by uuid REFERENCES auth.users(id);
+    EXECUTE 'DROP TRIGGER IF EXISTS trg_pq_stamp_created_by ON public.past_questions';
+    EXECUTE 'CREATE TRIGGER trg_pq_stamp_created_by BEFORE INSERT ON public.past_questions FOR EACH ROW EXECUTE FUNCTION public.ta_stamp_created_by()';
+    EXECUTE 'DROP POLICY IF EXISTS "past_questions_insert_ta" ON public.past_questions';
+    EXECUTE 'CREATE POLICY "past_questions_insert_ta" ON public.past_questions FOR INSERT WITH CHECK (public.ta_can(public.session_subject_id(NULL, subject), ''materials''))';
+    EXECUTE 'DROP POLICY IF EXISTS "past_questions_update_ta" ON public.past_questions';
+    EXECUTE 'CREATE POLICY "past_questions_update_ta" ON public.past_questions FOR UPDATE USING (created_by = auth.uid() AND public.ta_can(public.session_subject_id(NULL, subject), ''materials'')) WITH CHECK (created_by = auth.uid() AND public.ta_can(public.session_subject_id(NULL, subject), ''materials''))';
+    EXECUTE 'DROP POLICY IF EXISTS "past_questions_delete_ta" ON public.past_questions';
+    EXECUTE 'CREATE POLICY "past_questions_delete_ta" ON public.past_questions FOR DELETE USING (created_by = auth.uid() AND public.ta_can(public.session_subject_id(NULL, subject), ''materials''))';
+  END IF;
+END $$;
+
+DROP POLICY IF EXISTS "TA can upload any lesson materials" ON storage.objects;
+CREATE POLICY "TA can upload any lesson materials" ON storage.objects FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id = 'lesson-materials'
+    AND public.is_material_ta()
+  );
+
+DROP POLICY IF EXISTS "TA can update lesson materials" ON storage.objects;
+CREATE POLICY "TA can update lesson materials" ON storage.objects FOR UPDATE TO authenticated
+  USING (bucket_id = 'lesson-materials' AND public.is_material_ta())
+  WITH CHECK (bucket_id = 'lesson-materials' AND public.is_material_ta());
+
+DROP POLICY IF EXISTS "TA can delete lesson materials" ON storage.objects;
+CREATE POLICY "TA can delete lesson materials" ON storage.objects FOR DELETE TO authenticated
+  USING (bucket_id = 'lesson-materials' AND public.is_material_ta());
+
+
 -- ── 9. Grants ─────────────────────────────────────────────────────────────────
 
 REVOKE ALL ON FUNCTION public.admin_list_lecturers_and_courses() FROM PUBLIC;
@@ -941,7 +1350,11 @@ REVOKE ALL ON FUNCTION public.ta_course_assessments(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ta_assessment_scores(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ta_save_assessment_score(uuid, uuid, numeric) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ta_can_manage_session_row(uuid, text, uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ta_accessible_session_ids(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ta_accessible_assessment_ids(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ta_owner_matches_served_lecturer(uuid, uuid, uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ta_can_view_student_row(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ta_can_manage_assessment_row(uuid, text, uuid, text) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION public.admin_list_lecturers_and_courses() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_list_course_assistants(uuid) TO authenticated;
@@ -950,7 +1363,11 @@ GRANT EXECUTE ON FUNCTION public.ta_course_assessments(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ta_assessment_scores(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ta_save_assessment_score(uuid, uuid, numeric) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ta_can_manage_session_row(uuid, text, uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ta_accessible_session_ids(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ta_accessible_assessment_ids(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ta_owner_matches_served_lecturer(uuid, uuid, uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ta_can_view_student_row(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ta_can_manage_assessment_row(uuid, text, uuid, text) TO authenticated;
 
 COMMIT;
 

@@ -197,8 +197,11 @@
     <script>
       // Enforce Admin Permissions
       const adminEmail = localStorage.getItem('preptrack_admin_email') || (localStorage.getItem('preptrack_admin_email') || localStorage.getItem('ntc_admin_email'));
+      const isTaLocal = localStorage.getItem('preptrack_is_ta') === 'true' || localStorage.getItem('ntc_is_ta') === 'true';
       if (adminEmail === 'atoopase@gmail.com') {
         document.getElementById('superAdminLink').style.display = 'flex';
+      } else if (isTaLocal) {
+        // TA access verified asynchronously in js/admin.js
       } else {
         try {
           const perms = JSON.parse(localStorage.getItem('preptrack_admin_permissions') || (localStorage.getItem('preptrack_admin_permissions') || localStorage.getItem('ntc_admin_permissions')) || '[]');
@@ -607,10 +610,10 @@
   </div>
 
   <script src="../js/document-utils.js?v=1"></script>
-  <script src="../js/supabase.js?v=6"></script>
-  <script src="../js/app.js?v=11"></script>
+  <script src="../js/supabase.js?v=8"></script>
+  <script src="../js/app.js?v=15"></script>
   <script src="../js/dashboard.js"></script>
-  <script src="../js/admin.js?v=3"></script>
+  <script src="../js/admin.js?v=4"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

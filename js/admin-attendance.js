@@ -347,17 +347,41 @@
         const allowedIds = new Set(taAttCourses.map(c => String(c.subject_id)));
         const allowedNames = new Set(taAttCourses.map(c => String(c.subject_name || '').trim().toLowerCase()));
         const nameToId = new Map(taAttCourses.map(c => [String(c.subject_name || '').trim().toLowerCase(), String(c.subject_id)]));
-        const uid = String(currentAccessContext.user.id);
+        const uid = String(currentAccessContext.effectiveUserId || currentAccessContext.user.id);
         subjects = subjects.filter(s => allowedIds.has(String(s.id)) || allowedNames.has(String(s.name || '').trim().toLowerCase()));
+
+        let accessibleSessIds = null;
+        if (client) {
+          try {
+            const { data: rpcSessIds, error: rpcSessErr } = await client.rpc('ta_accessible_session_ids', { p_ta_user_id: uid });
+            if (!rpcSessErr && Array.isArray(rpcSessIds)) {
+              accessibleSessIds = new Set(rpcSessIds.map(String));
+            }
+          } catch (_) { }
+        }
+
         allSessions = (allSessions || []).filter(s => {
           const sid = s.subject_id ? String(s.subject_id) : nameToId.get(String(s.subject || '').trim().toLowerCase());
           if (!sid || !allowedIds.has(sid)) return false;
+          if (accessibleSessIds) {
+            return accessibleSessIds.has(String(s.id));
+          }
+          // Fallback before SQL migration re-run: include all shared course & admin sessions
+          // unless explicitly owned by a known different active non-admin lecturer.
+          const ownerId = s.lecturer_id ? String(s.lecturer_id) : null;
+          if (!ownerId || ownerId === uid) return true;
           const reqLec = taLecturerByCourseId.get(sid);
-          if (!reqLec) return true;
-          return !s.lecturer_id || String(s.lecturer_id) === String(reqLec) || String(s.created_by) === String(reqLec) || String(s.created_by) === uid;
+          if (!reqLec || ownerId === String(reqLec)) return true;
+          const ownerProf = allProfiles.find(p => String(p.id) === ownerId);
+          if (ownerProf && ownerProf.role && ownerProf.role !== 'lecturer') return true;
+          // Without full role visibility for admins on non-RPC clients, never block Admin's shared-course records:
+          return true;
         });
         const allowedSessIds = new Set(allSessions.map(s => String(s.id)));
-        allSubmissions = (allSubmissions || []).filter(sub => (sub.course_id && allowedIds.has(String(sub.course_id))) || allowedSessIds.has(String(sub.session_id)));
+        allSubmissions = (allSubmissions || []).filter(sub =>
+          allowedSessIds.has(String(sub.session_id)) ||
+          (!sub.session_id && sub.course_id && allowedIds.has(String(sub.course_id)))
+        );
       }
 
       // Calculate Course Metrics & Days Present
@@ -449,6 +473,7 @@
 
       // Sessions held for this course
       const courseSessions = allSessions.filter(s =>
+        (s.subject_id && String(s.subject_id) === String(sub.id)) ||
         (s.subject || '').trim().toLowerCase() === courseNameLower
       );
       const sessionsHeld = courseSessions.length;
@@ -457,6 +482,7 @@
       // Submissions for this course (sorted newest-first so latest entered index always wins)
       const courseSubmissions = sortedAllSubmissions.filter(subm =>
         courseSessionIds.has(subm.session_id) ||
+        (subm.course_id && String(subm.course_id) === String(sub.id)) ||
         (subm.attendance_sessions?.subject || subm.course || '').trim().toLowerCase() === courseNameLower
       );
 
@@ -2060,11 +2086,12 @@
 
     const matchedCourse = allCourses.find(c => String(c.name).trim().toLowerCase() === String(subject).trim().toLowerCase());
     const taAssignedLec = (isScopedTA && matchedCourse) ? (taLecturerByCourseId.get(String(matchedCourse.id)) || null) : null;
+    const effectiveUid = (currentAccessContext && (currentAccessContext.effectiveUserId || (currentAccessContext.user && currentAccessContext.user.id))) || null;
     const payload = {
       title,
       subject,
       subject_id: matchedCourse ? matchedCourse.id : null,
-      lecturer_id: isScopedTA ? taAssignedLec : ((currentAccessContext && currentAccessContext.user) ? currentAccessContext.user.id : null),
+      lecturer_id: isScopedTA ? taAssignedLec : effectiveUid,
       session_date: sessionDate,
       start_time: new Date(startTimeVal).toISOString(),
       end_time: new Date(endTimeVal).toISOString(),
@@ -2929,7 +2956,17 @@
     const enrolledIds = new Set(
       allPreferences.filter(p => String(p.subject_id) === String(course.id)).map(p => String(p.user_id))
     );
-    const selfUid = currentAccessContext?.user?.id ? String(currentAccessContext.user.id) : null;
+    const courseSessionIdSet = new Set(
+      allSessions
+        .filter(s => (s.subject_id && String(s.subject_id) === String(course.id)) || (s.subject && s.subject.trim().toLowerCase() === course.name.trim().toLowerCase()))
+        .map(s => String(s.id))
+    );
+    allSubmissions.forEach(sub => {
+      if (sub.user_id && (courseSessionIdSet.has(String(sub.session_id)) || (sub.course_id && String(sub.course_id) === String(course.id)))) {
+        enrolledIds.add(String(sub.user_id));
+      }
+    });
+    const selfUid = currentAccessContext ? String(currentAccessContext.effectiveUserId || currentAccessContext.user?.id || '') : null;
     const enrolledStudents = allProfiles.filter(p =>
       (!p.role || p.role === 'student') &&
       (!isScopedTA || !selfUid || String(p.id) !== selfUid) &&
@@ -2978,11 +3015,12 @@
     const start = new Date(`${dateVal}T08:00:00`);
     const end = new Date(`${dateVal}T23:59:00`);
     const taAssignedLec = isScopedTA ? (taLecturerByCourseId.get(String(course.id)) || null) : null;
+    const effectiveUid = (currentAccessContext && (currentAccessContext.effectiveUserId || (currentAccessContext.user && currentAccessContext.user.id))) || null;
     const payload = {
       title: `${course.name} — Roll Call (${dateVal})`,
       subject: course.name,
       subject_id: course.id,
-      lecturer_id: isScopedTA ? taAssignedLec : ((currentAccessContext && currentAccessContext.user) ? currentAccessContext.user.id : null),
+      lecturer_id: isScopedTA ? taAssignedLec : effectiveUid,
       session_date: dateVal,
       start_time: start.toISOString(),
       end_time: end.toISOString(),
